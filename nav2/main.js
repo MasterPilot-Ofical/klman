@@ -10,7 +10,7 @@ function frame() {
   if (currentView === "graphs" && !graphsPaused) CHARTS.forEach((ch, i) => drawChart($("chart" + i), ch));
   if (currentView === "map") { mapView.glide(); if (now - lastMap > 200) { lastMap = now; mapView.update(); } }
   if (currentView === "drive") { drawDrive($("driveCanvas")); driveHud(); }
-  if (now - lastPanels > 250) { lastPanels = now; updatePanels(); navi.tick(); }
+  if (now - lastPanels > 250) { lastPanels = now; updatePanels(); navi.tick(); if (update.newer) update.show(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

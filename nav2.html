@@ -15,8 +15,8 @@
   Each file in nav2/ does one job; they load in the order at the bottom of this page.
   Third-party code: Leaflet 1.9.4 (BSD 2-Clause, see nav2/LICENSES.txt).
 -->
-<link rel="stylesheet" href="nav2/leaflet.css?v=2">
-<link rel="stylesheet" href="nav2/style.css?v=2">
+<link rel="stylesheet" href="nav2/leaflet.css?v=3">
+<link rel="stylesheet" href="nav2/style.css?v=3">
 </head>
 <body>
 <header>
@@ -258,9 +258,15 @@
       <div id="log"></div>
       <div class="row" style="margin-top:8px"><button class="btn small" id="logCopy" type="button">Copy the messages</button></div>
     </div>
+    <div class="card">
+      <h3>This app</h3>
+      <div id="verText"></div>
+      <div class="row" style="margin-top:8px"><button class="btn small primary" id="verBtn" type="button" style="display:none">Load the new version</button></div>
+    </div>
   </section>
 </main>
 
+<div id="newVer" style="display:none"><span>A newer version of this app is out.</span><button class="btn primary" id="newVerBtn" type="button">Load it</button></div>
 <nav>
   <button type="button" class="active" data-view="flight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 13l6-1h6l6 1M12 12v3"/></svg>Flight</button>
   <button type="button" data-view="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Map</button>
@@ -317,33 +323,34 @@
 </div></div>
 <div class="toast" id="toast"></div>
 
-<script src="nav2/leaflet.js?v=2"></script>
-<script src="nav2/fields.js?v=2"></script>
-<script src="nav2/util.js?v=2"></script>
-<script src="nav2/notice.js?v=2"></script>
-<script src="nav2/car.js?v=2"></script>
-<script src="nav2/drf.js?v=2"></script>
-<script src="nav2/mount.js?v=2"></script>
-<script src="nav2/mountcal.js?v=2"></script>
-<script src="nav2/rows.js?v=2"></script>
-<script src="nav2/link.js?v=2"></script>
-<script src="nav2/deadreck.js?v=2"></script>
-<script src="nav2/bluetooth.js?v=2"></script>
-<script src="nav2/demo.js?v=2"></script>
-<script src="nav2/replay.js?v=2"></script>
-<script src="nav2/record.js?v=2"></script>
-<script src="nav2/driverec.js?v=2"></script>
-<script src="nav2/views.js?v=2"></script>
-<script src="nav2/map.js?v=2"></script>
-<script src="nav2/mountui.js?v=2"></script>
-<script src="nav2/panels.js?v=2"></script>
-<script src="nav2/ui.js?v=2"></script>
-<script src="nav2/navi.js?v=2"></script>
-<script src="nav2/pose.js?v=2"></script>
-<script src="nav2/camera.js?v=2"></script>
-<script src="nav2/draw.js?v=2"></script>
-<script src="nav2/drive.js?v=2"></script>
-<script src="nav2/main.js?v=2"></script>
+<script src="nav2/leaflet.js?v=3"></script>
+<script src="nav2/fields.js?v=3"></script>
+<script src="nav2/util.js?v=3"></script>
+<script src="nav2/notice.js?v=3"></script>
+<script src="nav2/car.js?v=3"></script>
+<script src="nav2/drf.js?v=3"></script>
+<script src="nav2/mount.js?v=3"></script>
+<script src="nav2/mountcal.js?v=3"></script>
+<script src="nav2/rows.js?v=3"></script>
+<script src="nav2/link.js?v=3"></script>
+<script src="nav2/deadreck.js?v=3"></script>
+<script src="nav2/bluetooth.js?v=3"></script>
+<script src="nav2/demo.js?v=3"></script>
+<script src="nav2/replay.js?v=3"></script>
+<script src="nav2/record.js?v=3"></script>
+<script src="nav2/driverec.js?v=3"></script>
+<script src="nav2/views.js?v=3"></script>
+<script src="nav2/map.js?v=3"></script>
+<script src="nav2/mountui.js?v=3"></script>
+<script src="nav2/panels.js?v=3"></script>
+<script src="nav2/ui.js?v=3"></script>
+<script src="nav2/navi.js?v=3"></script>
+<script src="nav2/pose.js?v=3"></script>
+<script src="nav2/camera.js?v=3"></script>
+<script src="nav2/draw.js?v=3"></script>
+<script src="nav2/drive.js?v=3"></script>
+<script src="nav2/update.js?v=3"></script>
+<script src="nav2/main.js?v=3"></script>
 <script>
   if (!window.NAV2_OK) document.body.insertAdjacentHTML("beforeend", '<div id="loadFail"><b>Not everything loaded.</b> Check the signal and reload the page. If it keeps happening, the "nav2" folder next to this page is incomplete.</div>');
 </script>

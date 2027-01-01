@@ -54,7 +54,7 @@ const link = {
   },
   text() {                                  // for More > Link check, and to copy (no position in it)
     const s = this.stats(); if (!s) return "";
-    return `Flight computer: ${S.ver.text}\n${s.rate.toFixed(1)} rows a second arrive` + (fin(s.sends) ? `, it aims for ${s.sends.toFixed(0)}` : "") +
+    return `App version ${update.v}. Flight computer: ${S.ver.text}\n${s.rate.toFixed(1)} rows a second arrive` + (fin(s.sends) ? `, it aims for ${s.sends.toFixed(0)}` : "") +
       `\nLast 10 s: ${s.kinds[0]} full, ${s.kinds[1]} fast, ${s.kinds[2]} compact\nLongest gap: ${Math.round(s.gap)} ms` +
       `\nHeld up on the way: ${Math.round(s.late)} ms (usual), ${Math.round(s.lateMost)} ms (worst 5%)` +
       (this.gs ? `\nGround station's own count: ${this.gs.rows} rows a second, ${this.gs.lost}% lost on the radio` : "") +

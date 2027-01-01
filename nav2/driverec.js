@@ -51,6 +51,7 @@ const drec = {
       this.buf.data.push(`# drive recording 1, started ${d.toISOString()} = ${t0.toFixed(1)} ms on the phone's clock (the phone_ms column)`);
       this.buf.phone.push("phone_ms,what,a,b,c,d,e,f");
       this.phone("start", [d.toISOString()], t0);
+      this.phone("app", [update.v]);
       this.phone("car", [car.width, car.length, car.wheelbase, car.boardFwd, car.boardLeft]);
       this.phone("camera", [cal.height, cal.fov, cal.pitch, cal.roll, cal.yaw]);
       this.on = true; this.wantVideo = true; this.flush();

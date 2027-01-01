@@ -16,7 +16,7 @@ const mcal = {
     const g = a => a.map(k => v(r, k)), f = g(["ax", "ay", "az"]), w = g(["gx", "gy", "gz"]).map(x => x * D2R), q = g(["qw", "qx", "qy", "qz"]), ve = g(["vel_e", "vel_n", "vel_u"]);
     if (![...f, ...w, ...q, ...ve].every(fin)) return;
     const was = this.cal.moved;
-    if (!this.cal.add(t, f, w, q, ve, !!(nf & NAV.HEAD_GPS))) return;
+    if (!this.cal.add(t, f, w, q, ve, !!(nf & NAV.HEAD_GPS), lastKnown("yaw_sig")[0])) return;
     if (this.cal.moved && this.cal.moved !== was) { this.wasReady = false; logMsg(`--- the board seems to have moved (${this.cal.moved}): learning again how it sits ---`); if (live) toast("The board moved: learning again how it sits"); }
     if (t - this.lastSolve < 2 && t >= this.lastSolve) return;
     this.lastSolve = t; const s = this.cal.solve(); if (!s) return;
@@ -25,16 +25,16 @@ const mcal = {
     if (live && performance.now() - this.saveAt > 20000) { this.saveAt = performance.now(); this.save(); }
   },
   // kept until the flight computer is switched off: a reload of the page carries on with it
-  PACK: m => [m.t, ...m.A, ...m.U, ...m.F, m.al, m.at, m.wd, m.w, m.V, m.vu, m.gr].map(x => +x.toFixed(4)),
-  UNPACK: a => ({ t: a[0], A: a.slice(1, 4), U: a.slice(4, 7), F: a.slice(7, 10), al: a[10], at: a[11], wd: a[12], w: a[13], V: a[14], vu: a[15], gr: a[16] }),
+  PACK: m => [m.t, ...m.A, ...m.U, ...m.F, m.al, m.at, m.wd, m.w, m.V, m.vu, m.gr, m.hs || 0].map(x => +x.toFixed(4)),
+  UNPACK: a => ({ t: a[0], A: a.slice(1, 4), U: a.slice(4, 7), F: a.slice(7, 10), al: a[10], at: a[11], wd: a[12], w: a[13], V: a[14], vu: a[15], gr: a[16], hs: a[17] || 0 }),
   save() {
     const c = this.cal, r = c.res; if (!r || !fin(this.boot)) return;
-    store.set("mcal", { boot: this.boot, t: c.tLast, drove: c.drove, s: c.s.slice(-400).map(this.PACK), c: c.c.slice(-200).map(this.PACK) });
+    store.set("mcal", { boot: this.boot, t: c.tLast, drove: c.drove, ready: !!(c.res && c.res.ready), s: c.s.slice(-400).map(this.PACK), c: c.c.slice(-200).map(this.PACK) });
     if (r.ready) { const o = store.get("mcalLast", []).filter(x => Math.abs(x.boot - this.boot) > 20000).slice(-4), d = MountCal.describe(r); o.push({ boot: this.boot, at: Date.now(), axis: d.axis, yaw: d.yaw, tilt: d.tilt, rx: r.rReady ? r.rx : null }); store.set("mcalLast", o); }
   },
   restore() {
     const o = store.get("mcal", null); if (!o || !(Math.abs(o.boot - this.boot) < 20000) || this.cal.s.length || !(o.t <= this.t + 1)) return;
-    try { this.cal.s = o.s.map(this.UNPACK); this.cal.c = o.c.map(this.UNPACK); this.cal.drove = o.drove; this.cal.solve(); this.wasReady = !!(this.cal.res && this.cal.res.ready); } catch (e) { this.cal.reset(); }
+    try { this.cal.s = o.s.map(this.UNPACK); this.cal.c = o.c.map(this.UNPACK); this.cal.drove = o.drove; this.cal.since = o.ready ? -1e9 : null; this.cal.solve(); this.wasReady = !!(this.cal.res && this.cal.res.ready); } catch (e) { this.cal.reset(); }
   },
   // ---- in words ----
   side: a => Math.abs(a) < 0.5 ? "straight ahead" : Math.abs(a) > 179.5 ? "straight back" : `${Math.abs(a).toFixed(0)}° to the ${a > 0 ? "left" : "right"} of forward`,
@@ -43,7 +43,7 @@ const mcal = {
     const r = this.cal.res, c = this.cal;
     if (!drm.carSetting) return "Off: More > Dead reckoning is set to a rocket / other.";
     if (r && r.ready) return "The board: " + this.words(r) + ".";
-    return (c.moved ? `The board moved (${c.moved}). ` : "") + (c.drove > 0 ? `Learning: ${Math.round(c.drove)} s of driving so far. Speeding up, braking and turns teach it.` : "Not learned yet. It learns by itself in the first minute or so of driving, with a GPS fix.");
+    return (c.moved ? `The board moved (${c.moved}). ` : "") + (c.drove > 0 ? `Learning: ${Math.round(c.drove)} s of driving so far. Speeding up, braking and a few turns teach it.` : "Not learned yet. It learns by itself in the first minute or so of driving, with a GPS fix.");
   },
   distance() {
     const r = this.cal.res, l = x => len(x, units === "ft" ? 1 : 2).join(" "); if (!r || !r.ready) return "";
