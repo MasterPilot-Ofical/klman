@@ -25,8 +25,8 @@ const mcal = {
     if (live && performance.now() - this.saveAt > 20000) { this.saveAt = performance.now(); this.save(); }
   },
   // kept until the flight computer is switched off: a reload of the page carries on with it
-  PACK: m => [m.t, ...m.A, ...m.U, ...m.F, m.al, m.at, m.wd, m.w, m.V, m.vu, m.gr, m.hs || 0].map(x => +x.toFixed(4)),
-  UNPACK: a => ({ t: a[0], A: a.slice(1, 4), U: a.slice(4, 7), F: a.slice(7, 10), al: a[10], at: a[11], wd: a[12], w: a[13], V: a[14], vu: a[15], gr: a[16], hs: a[17] || 0 }),
+  PACK: m => [m.t, ...m.A, ...m.U, ...m.F, m.al, m.at, m.wd, m.w, m.V, m.vu, m.gr, m.hs || 0, m.ww, m.sd, m.sw].map(x => +x.toFixed(4)),
+  UNPACK: a => ({ t: a[0], A: a.slice(1, 4), U: a.slice(4, 7), F: a.slice(7, 10), al: a[10], at: a[11], wd: a[12], w: a[13], V: a[14], vu: a[15], gr: a[16], hs: a[17] || 0, ww: a[18], sd: a[19], sw: a[20] }),
   save() {
     const c = this.cal, r = c.res; if (!r || !fin(this.boot)) return;
     store.set("mcal", { boot: this.boot, t: c.tLast, drove: c.drove, ready: !!(c.res && c.res.ready), s: c.s.slice(-400).map(this.PACK), c: c.c.slice(-200).map(this.PACK) });
@@ -45,9 +45,11 @@ const mcal = {
     if (r && r.ready) return "The board: " + this.words(r) + ".";
     return (c.moved ? `The board moved (${c.moved}). ` : "") + (c.drove > 0 ? `Learning: ${Math.round(c.drove)} s of driving so far. Speeding up, braking and a few turns teach it.` : "Not learned yet. It learns by itself in the first minute or so of driving, with a GPS fix.");
   },
+  about: r => Math.hypot(r.rs, 0.15),        // (how far off it can easily be, m)
+  fits(r) { return Math.abs(r.rx - car.boardFwd) <= Math.max(0.25, 1.5 * this.about(r)); },
   distance() {
     const r = this.cal.res, l = x => len(x, units === "ft" ? 1 : 2).join(" "); if (!r || !r.ready) return "";
-    return r.rReady ? `From the turns: ${l(Math.abs(r.rx))} ${r.rx < 0 ? "behind" : "ahead of"} the rear wheels (± ${l(Math.hypot(r.rs, 0.15))}). My car, below, says ${l(car.boardFwd)}.` : "How far ahead of the rear wheels: not sure yet" + (r.rms < 0.2 ? ", it needs more turns." : ", the board shakes too much.");
+    return r.rReady ? `From the turns: ${l(Math.abs(r.rx))} ${r.rx < 0 ? "behind" : "ahead of"} the rear wheels (± ${l(this.about(r))}). My car, below, says ${l(car.boardFwd)}${this.fits(r) ? ": they agree." : ". Measure it if you can: a tape measure is better than this."}` : "How far ahead of the rear wheels: not sure yet" + (r.rms < 0.2 ? ", it needs more turns." : ", the board shakes too much.");
   },
   details() {
     const r = this.cal.res, D = [], deg = x => fin(x) ? (x >= 0 ? "+" : "") + x.toFixed(1) + "°" : "--"; if (!r) return "Nothing yet.";
@@ -67,7 +69,7 @@ const mcal = {
   },
   show() {                                   // a few times a second while More is open
     $("mcText").textContent = this.status(); $("mcDist").textContent = this.distance(); $("mcMore").textContent = this.details();
-    const r = this.cal.res; $("mcUse").style.display = r && r.rReady && Math.abs(r.rx - car.boardFwd) > 0.1 ? "" : "none";
+    const r = this.cal.res; $("mcUse").style.display = r && r.rReady && !this.fits(r) ? "" : "none";
     this.draw();
   },
   draw() {                                   // the car from above, the board on it with its arrow

@@ -2,8 +2,9 @@
 // =====================================================================================
 // The car: its size and where the board sits on it (More > My car), in metres
 // =====================================================================================
-const CAR_DEFAULT = { width: 2.01, length: 5.15, wheelbase: 3.0, boardFwd: 1.0, boardLeft: 0 };   // boardFwd: ahead of the rear wheels
+const CAR_DEFAULT = { width: 2.01, length: 5.15, wheelbase: 3.0, boardFwd: 1.63, boardLeft: 0 };   // boardFwd: ahead of the rear wheels
 const car = Object.assign({}, CAR_DEFAULT, store.get("car", {}));
+if (car.boardFwd === 1) car.boardFwd = CAR_DEFAULT.boardFwd;      // (1.0 was the first guess, before it was measured)
 function carChanged() {
   store.set("car", car);
   drm.flt.cfg.leverArm = car.boardFwd;      // the dead reckoning: the board swings sideways in turns, the rear wheels don't

@@ -11,6 +11,7 @@
 // Car axes: x forward, y left, z up. (MountLearner, in mount.js, is the GPS-free one for the purple line.)
 const MountCal = (() => {
   const G = 9.80665, R2D_ = 180 / Math.PI, HALF = 1.0, STEP = 0.5, MAX = 1500;
+  const SLIP = 0.004, SLIP_OFF = 0.002;      // car tyres creep sideways in turns: this x speed squared x turn rate, m/s (typical, and how far off that can be)
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const unit = a => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -49,12 +50,12 @@ const MountCal = (() => {
     // 2 s of rows, each weighted by a smooth hump; rates of change through the hump's own slope, so everything is
     // smoothed and delayed the same and nothing is differentiated directly
     window(tc) {
-      const q = this.buf, m = { t: tc, A: [0, 0, 0], U: [0, 0, 0], F: [0, 0, 0], al: 0, at: 0, wd: 0, w: 0, V: 0, vu: 0, hs: 0 }; let W = 0, bad = 0, head = true;
+      const q = this.buf, m = { t: tc, A: [0, 0, 0], U: [0, 0, 0], F: [0, 0, 0], al: 0, at: 0, wd: 0, w: 0, V: 0, vu: 0, hs: 0, ww: 0, sd: 0, sw: 0 }; let W = 0, bad = 0, head = true;
       for (let i = 0; i < q.length; i++) {
         const r = q[i], x = (r.t - tc) / HALF; if (Math.abs(x) >= 1) continue;
         const dt = ((i + 1 < q.length ? q[i + 1].t : r.t) - (i ? q[i - 1].t : r.t)) / 2, h = (1 + Math.cos(Math.PI * x)) / (2 * HALF) * dt, hd = -Math.PI * Math.sin(Math.PI * x) / (2 * HALF * HALF) * dt;
         W += h; for (let k = 0; k < 3; k++) { m.A[k] += h * r.A[k]; m.U[k] += h * r.U[k]; }
-        m.V += h * r.V; m.vu += h * r.v[2]; m.hs += h * r.hs; m.w += h * r.w; m.at += h * r.V * r.w; m.al -= hd * r.V; m.wd -= hd * r.w;
+        m.V += h * r.V; m.vu += h * r.v[2]; m.hs += h * r.hs; m.w += h * r.w; m.at += h * r.V * r.w; m.al -= hd * r.V; m.wd -= hd * r.w; m.ww += h * r.w * r.w; m.sd -= hd * r.V * r.V * r.w; m.sw += h * (r.V * r.w) ** 2;
         if (r.ww > 1.2) bad++; head = head && r.head;
         const gr = Math.max(-0.2, Math.min(0.2, r.v[2] / Math.max(3, r.V))), ce = r.v[0] / Math.max(0.1, r.V), cn = r.v[1] / Math.max(0.1, r.V);
         for (let k = 0; k < 3; k++) m.F[k] += h * (r.E[k] * ce + r.N[k] * cn + r.U[k] * gr);      // the way it's going, in board axes
@@ -94,7 +95,7 @@ const MountCal = (() => {
         up = unit(a); const [X, Y] = levelAxes(up), use = rOk ? rx : 0;
         // the push that should have been there (p forward, l left) and the one felt (x, y along the level axes)
         let w = 0, mp = 0, ml = 0, mx = 0, my = 0;
-        const P = S.map((m, i) => { const p = m.al - m.w * m.w * use, l = m.at + m.wd * use, x = dot(m.A, X), y = dot(m.A, Y), g = wt[i]; w += g; mp += g * p; ml += g * l; mx += g * x; my += g * y; return [p, l, x, y]; });
+        const P = S.map((m, i) => { const p = m.al - m.ww * use + SLIP * m.sw, l = m.at + m.wd * use - SLIP * m.sd, x = dot(m.A, X), y = dot(m.A, Y), g = wt[i]; w += g; mp += g * p; ml += g * l; mx += g * x; my += g * y; return [p, l, x, y]; });
         mp /= w; ml /= w; mx /= w; my /= w;
         let re = 0, im = 0, pp = 0;
         P.forEach(([p, l, x, y], i) => { const g = wt[i]; p -= mp; l -= ml; x -= mx; y -= my; re += g * (p * x + l * y); im += g * (p * y - l * x); pp += g * (p * p + l * l); });
@@ -108,16 +109,15 @@ const MountCal = (() => {
         let ev = 0, t0 = -9, t1 = -9, q = 0, qq = 0;
         P.forEach(([p, l], i) => { const t = S[i].t; if (t - t1 > 2 || t - t0 > 8 || t < t1) { qq += q * q; q = 0; ev++; t0 = t; } t1 = t; q += Math.min(1, wt[i]) * (p * rl[i] - l * rf[i]); });
         qq += q * q; const sev = ev > 3 ? Math.sqrt(qq * ev / (ev - 3)) / Math.max(1e-6, pp) * R2D_ : 90;
-        // what's left over sideways while the turn rate changes: the distance ahead of the rear wheels
+        // what's left over sideways while the turn rate changes, and lengthwise in the turn: the distance ahead of the rear wheels
         // (with leftovers of the yaw and of the speed x turn rate fitted beside it, so they don't end up in it)
-        const M = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], z = [0, 0, 0, 0]; const H = [];
-        S.forEach((m, i) => { if (Math.abs(m.w) + 2 * Math.abs(m.wd) < 0.06) return; const h = [m.wd, 1, m.al, m.at], yv = rl[i] + m.wd * use, g = wt[i] / (1 + (m.V / 9) ** 4);   // (slow turns count most: the faster, the more the tyres slip)
-          for (let a_ = 0; a_ < 4; a_++) { z[a_] += g * h[a_] * yv; for (let b_ = 0; b_ < 4; b_++) M[a_][b_] += g * h[a_] * h[b_]; } H.push([h, yv, g]); });
-        const inv = H.length > 15 ? solve4(M, z) : null;
+        const H = [];
+        S.forEach((m, i) => { if (Math.abs(m.w) + 2 * Math.abs(m.wd) < 0.06) return; const g = wt[i] / (1 + (m.V / 9) ** 4);   // (slow turns count most: the faster, the more the tyres creep)
+          H.push([[m.wd, 1, m.al, m.at, 0, 0, 0], rl[i] + m.wd * use, g, m.sd], [[m.ww, 0, 0, 0, 1, m.al, m.at], m.ww * use - rf[i], g, m.sw]); });
+        const inv = H.length > 40 ? fitFirst(H) : null;
         let rs = NaN; if (inv) {
-          let s2 = 0; for (const [h, yv, g] of H) { let e = yv, k = 0; for (let a_ = 0; a_ < 4; a_++) { e -= h[a_] * inv.x[a_]; k += h[a_] * inv.c0[a_]; } s2 += (g * e * k) ** 2; }     // (how much each moment pulls on the answer)
-          rs = 1.3 * Math.sqrt(s2 * 2 * H.length / (H.length - 4));      // (1.3: from simulated drives, where the truth is known)
-          const ok = rs < 0.6 && Math.abs(inv.x[0]) < 6; if (ok) { rx = inv.x[0]; rOk = true; } else rOk = false; }
+          rs = Math.hypot(1.6 * inv.s, SLIP_OFF * inv.slip);         // (1.6: from simulated drives, where the truth is known)
+          const ok = rs < 0.6 && Math.abs(inv.x) < 6; if (ok) { rx = inv.x; rOk = true; } else rOk = false; }
         const gain = re !== 0 || im !== 0 ? Math.hypot(re, im) / pp : 0;
         out = { up, fwd, sig: Math.max(Math.sqrt(e2 / Math.max(1e-6, pp) * 2) * R2D_, sev), ev, rms: Math.sqrt(e2), gain, off: [0, 1, 2].map(k => bx * X[k] + by * Y[k]), rx, rs, n: S.length, pushes: pp };
       }
@@ -141,15 +141,20 @@ const MountCal = (() => {
       out.t = this.tLast; out.drove = this.drove; this.res = out; return out;
     }
   }
-  function solve4(M, z) {                    // Gauss-Jordan; also the inverse's first column
-    const A = M.map((r, i) => [...r, z[i], i === 0 ? 1 : 0]);
-    for (let i = 0; i < 4; i++) {
-      let p = i; for (let j = i + 1; j < 4; j++) if (Math.abs(A[j][i]) > Math.abs(A[p][i])) p = j;
+  // least squares; the first unknown, how sure it is, and how much it moves with the tyres' creep. Rows: [what, value, weight, creep]
+  function fitFirst(H) {
+    const n = H[0][0].length, A = Array.from({ length: n }, () => new Array(n + 2).fill(0));
+    for (const [h, y, g] of H) for (let a = 0; a < n; a++) if (h[a]) { A[a][n] += g * h[a] * y; for (let b = 0; b < n; b++) A[a][b] += g * h[a] * h[b]; }
+    A[0][n + 1] = 1;
+    for (let i = 0; i < n; i++) {            // Gauss-Jordan
+      let p = i; for (let j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[p][i])) p = j;
       if (Math.abs(A[p][i]) < 1e-9) return null; [A[i], A[p]] = [A[p], A[i]];
-      const d = A[i][i]; for (let k = i; k < 6; k++) A[i][k] /= d;
-      for (let j = 0; j < 4; j++) if (j !== i) { const g = A[j][i]; for (let k = i; k < 6; k++) A[j][k] -= g * A[i][k]; }
+      const d = A[i][i]; for (let k = i; k < n + 2; k++) A[i][k] /= d;
+      for (let j = 0; j < n; j++) if (j !== i) { const g = A[j][i]; for (let k = i; k < n + 2; k++) A[j][k] -= g * A[i][k]; }
     }
-    return { x: A.map(r => r[4]), c0: A.map(r => r[5]) };
+    let s2 = 0, slip = 0;
+    for (const [h, y, g, c] of H) { let e = y, k = 0; for (let a = 0; a < n; a++) { e -= h[a] * A[a][n]; k += h[a] * A[a][n + 1]; } s2 += (g * e * k) ** 2; slip += g * k * c; }      // (how much each moment pulls on the answer)
+    return { x: A[0][n], s: Math.sqrt(s2 * 2 * H.length / (H.length - n)), slip: Math.abs(slip) };
   }
   // in degrees: turned (the board's Y arrow, or X if Y stands up: + left of forward), tilted, and the same as pitch and roll
   function describe(r) {
