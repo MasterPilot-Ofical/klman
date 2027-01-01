@@ -12,6 +12,7 @@ function clearData(source) {
   S.source = source; S.rows = []; S.latest = S.lastFull = null; S.track = []; S.gps = []; S.dr = []; S.drGps = []; S.lastTrackT = -1;
   S.maxU = -Infinity; S.homeLL = null; S.alt0 = S.baroRef = null;
   pose.src = "none"; pose.lat = NaN; pose.tData = NaN; pose.fixes = []; mapView.motion = null;
+  mcal.clear(); mcal.t = NaN;
 }
 function setFields(names) {
   S.fields = names.slice();
@@ -124,6 +125,7 @@ function onRow(r, text) {
     } else S.homeLL = h;
   }
   drm.onRow(r);
+  mcal.row(r);
   if ((v(r, "nav_flags", 0) & NAV.HOME) && fin(pu)) S.maxU = Math.max(S.maxU, pu);
   if (t - S.lastTrackT >= 0.1) {
     let added = false;

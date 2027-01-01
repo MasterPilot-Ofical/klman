@@ -49,6 +49,7 @@ function updatePanels() {
   if (fin(rssi)) L_.push(["Radio", `${rssi.toFixed(0)} dBm, SNR ${fin(v(r, "snr_db")) ? v(r, "snr_db").toFixed(1) : "-"} dB, ${LINK_MODES[v(r, "link_mode") | 0] || ""}`]);
   const ls = v(r, "log_state");
   if (fin(ls)) L_.push(["SD card", (LOG_STATES[ls | 0] || "?") + ((ls | 0) === 1 && fin(v(r, "log_kb")) ? `, ${(v(r, "log_kb") / 1024).toFixed(1)} MB` : "")]);
+  if (drm.carSetting && mcal.cal.drove > 0) L_.push(["Board on the car", mcal.cal.res && mcal.cal.res.ready ? mcal.words(mcal.cal.res) : "learning how it sits"]);
   const ls_ = bt.connected ? link.stats() : null;
   if (ls_) L_.push(["Link", `${ls_.rate.toFixed(0)}${fin(ls_.sends) ? " of " + ls_.sends.toFixed(0) : ""} rows/s, longest gap ${(ls_.gap / 1000).toFixed(1)} s`]);
   const old = a => a > 1.5 ? ` (${a.toFixed(0)} s old)` : "", at = rowPosition(r) || (S.lastFull && rowPosition(S.lastFull)), [mb, mbAge] = lastKnown("p_mbar");
@@ -57,6 +58,7 @@ function updatePanels() {
   L_.push(["Calibration", (cf & CAL.RUNNING ? "RUNNING  " : "") + (cf & CAL.HG_OK ? "high-g ok" : "high-g not calibrated") + (cf & CAL.GMAG_FOUND ? (cf & CAL.GMAG_OK ? ", GPS compass ok" : ", GPS compass not calibrated") : "")]);
   if (nf & NAV.GYRO_ONLY) L_.push(["Orientation", "GYRO ONLY (no gravity)"]);
   $("statusKv").innerHTML = L_.map(([k, x]) => `<div>${k}</div><div>${x}</div>`).join("");
+  if (currentView === "more") mcal.show();
   if (currentView === "more") $("linkText").textContent = bt.connected ? link.text() || "Waiting for rows..." : "Connect to the ground station first.";
   const gy = $("btnGyro"), on = !!(nf & NAV.GYRO_ONLY);
   gy.textContent = "Gyro only: " + (on ? "ON" : "off"); gy.classList.toggle("on", on);
