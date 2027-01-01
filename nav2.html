@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#15171c">
+<link rel="icon" href="data:,">
+<title>Rocket Telemetry 2</title>
+<!--
+  nav2.html - the new phone telemetry viewer. Needs the "nav2" folder beside it.
+  Shows what the flight computer sends, through the radio ground station's Bluetooth ("RocketGS"), in the
+  Bluefy browser on an iPhone (or Chrome on a computer). Works with flight computer v3.9 and v3.10.
+  Each file in nav2/ does one job; they load in the order at the bottom of this page.
+  Third-party code: Leaflet 1.9.4 (BSD 2-Clause, see nav2/LICENSES.txt).
+-->
+<link rel="stylesheet" href="nav2/leaflet.css?v=1">
+<link rel="stylesheet" href="nav2/style.css?v=1">
+</head>
+<body>
+<header>
+  <button id="connBtn" type="button"><div class="dot" id="connDot"></div><span id="connText">Tap to connect to RocketGS</span></button>
+  <div class="pill bad" id="cutPill" style="display:none">GPS CUT</div>
+  <div class="pill" id="recPill" style="display:none"></div>
+  <div class="pill" id="sigPill">-- dBm</div>
+  <div class="pill" id="ratePill">0/s</div>
+</header>
+<div id="replayBar">
+  <b style="color:#ffd166">REPLAY</b>
+  <button class="btn small" id="rpPlay" type="button">Pause</button>
+  <select id="rpSpeed"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option><option value="30">30x</option></select>
+  <input type="range" id="rpSlider" min="0" max="1000" value="0">
+  <button class="btn small" id="rpStop" type="button">Stop</button>
+</div>
+<main>
+  <!-- ======== Flight ======== -->
+  <section class="view active" id="view-flight">
+    <div id="noBt" class="warnbox" style="display:none"></div>
+    <canvas id="horizon"></canvas>
+    <div class="stats" style="margin-top:10px">
+      <div class="stat"><div class="v" id="sHeight">--</div><div class="l">Height above the pad</div></div>
+      <div class="stat"><div class="v" id="sVs">--</div><div class="l">Vertical speed</div></div>
+      <div class="stat"><div class="v" id="sMax">--</div><div class="l">Highest so far</div></div>
+      <div class="stat"><div class="v" id="sSpeed">--</div><div class="l">Speed over ground</div></div>
+      <div class="stat"><div class="v" id="sDist">--</div><div class="l" id="sDistL">From the ground station</div></div>
+      <div class="stat"><div class="v" id="sGps">--</div><div class="l">GPS</div></div>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <div class="kv" id="statusKv"></div>
+    </div>
+    <div class="card">
+      <h3>3D view</h3>
+      <canvas id="cube"></canvas>
+      <div class="row" style="margin-top:8px">
+        <span class="note" style="margin:0">Follow</span>
+        <div class="seg" id="followSeg">
+          <button type="button" data-f="yaw">Yaw</button><button type="button" data-f="pitch">Pitch</button><button type="button" data-f="roll">Roll</button>
+        </div>
+        <button class="btn small" id="btnYfwd" type="button">+Y forward</button>
+        <button class="btn small" id="btnResetView" type="button">Reset view</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn small" id="btnLevel" type="button">Set level (now = 0°)</button>
+        <button class="btn small" id="btnUnlevel" type="button">Clear level</button>
+      </div>
+      <p class="note">Drag the 3D view to turn the camera. Follow: the camera takes on the board's yaw, pitch and/or roll
+        (+Y forward, +Z up). Set level: the board's tilt right now counts as straight up (e.g. rocket standing on the pad).</p>
+    </div>
+  </section>
+
+  <!-- ======== Map ======== -->
+  <section class="view" id="view-map">
+    <div id="map"></div>
+    <div class="mapbar">
+      <select id="mapStyle"></select>
+      <select id="mapFollow"><option value="off">Follow: off</option><option value="view">Follow: in view</option><option value="smooth">Follow: smooth</option></select>
+      <select id="mapRender"></select>
+      <button class="btn" id="btnDest" type="button">Destination</button>
+    </div>
+    <div id="mapInfo">Waiting for a GPS position...</div>
+    <div class="mapbtns">
+      <button class="btn" id="btnFit" type="button">Fit track</button>
+      <button class="btn" id="btnGsMap" type="button">Ground station</button>
+      <button class="btn" id="btnSaveArea" type="button">Save area offline</button>
+    </div>
+  </section>
+
+  <!-- ======== Drive ======== -->
+  <section class="view" id="view-drive">
+    <video id="camVideo" playsinline muted autoplay></video>
+    <canvas id="driveCanvas"></canvas>
+    <div class="dvcard" id="dvTurn" style="display:none"><div id="dvArrow"></div><div><div id="dvTurnDist"></div><div id="dvTurnText"></div></div></div>
+    <div class="dvcard" id="dvBottom"><div id="dvSpeed">--</div><div id="dvEta"></div></div>
+    <div id="dvSrc"></div>
+    <button class="btn" id="dvRec" type="button">Record drive</button>
+    <div id="dvBtns">
+      <button class="btn" id="dvView" type="button">Camera</button>
+      <button class="btn" id="dvDest" type="button">Destination</button>
+      <button class="btn" id="dvAdjust" type="button">Adjust</button>
+      <button class="btn" id="dvFull" type="button">Full screen</button>
+    </div>
+    <div class="dvcard" id="dvMsg" style="display:none"><div id="dvMsgText"></div><button class="btn primary" id="dvMsgBtn" type="button">Set a destination</button></div>
+    <div class="dvcard" id="dvCal" style="display:none">
+      <b>Line the blue path up with your lane</b>
+      <div class="note" style="margin:2px 0 6px">Drag the picture (up/down: tilt, sideways: direction), or use the sliders. Do it on a straight road.</div>
+      <div class="calrow"><span>Tilt</span><input type="range" id="calPitch" min="-25" max="25" step="0.1"><span class="v" id="calPitchV"></span></div>
+      <div class="calrow"><span>Roll</span><input type="range" id="calRoll" min="-15" max="15" step="0.1"><span class="v" id="calRollV"></span></div>
+      <div class="calrow"><span>Direction</span><input type="range" id="calYaw" min="-30" max="30" step="0.1"><span class="v" id="calYawV"></span></div>
+      <div class="calrow"><span>Phone height</span><input type="range" id="calHeight" min="0.5" max="2.5" step="0.01"><span class="v" id="calHeightV"></span></div>
+      <div class="calrow"><span>Camera width</span><input type="range" id="calFov" min="35" max="110" step="1"><span class="v" id="calFovV"></span></div>
+      <label class="chk"><input type="checkbox" id="calTilt"> Use the phone's tilt sensor (bumps, a tilted mount)</label>
+      <label class="chk"><input type="checkbox" id="calLane"> Keep the path in the lane the car is in</label>
+      <div class="calrow" style="grid-template-columns: 92px 1fr"><span>Position from</span>
+        <select id="calSrc"><option value="auto">Flight computer, else phone GPS</option><option value="fc">Flight computer only</option><option value="phone">Phone GPS only</option></select></div>
+      <div class="note">Phone height: from the road to the camera. Camera width: the camera's field of view across the long side of the
+        picture (iPhone main camera in video: about 66°). If the camera won't open in Bluefy, it doesn't have camera access on this
+        phone: the drawn view works the same, and Safari (without Bluetooth) can show the camera with the phone's own GPS.</div>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="calReset" type="button">Reset</button><button class="btn small primary" id="calDone" type="button">Done</button></div>
+    </div>
+  </section>
+
+  <!-- ======== Graphs ======== -->
+  <section class="view" id="view-graphs">
+    <div class="row" style="margin-bottom:8px">
+      <span class="note" style="margin:0">Last</span>
+      <div class="seg" id="winSeg"><button type="button" data-w="10" class="on">10 s</button><button type="button" data-w="30">30 s</button><button type="button" data-w="60">60 s</button></div>
+      <button class="btn small" id="btnPause" type="button">Pause</button>
+    </div>
+    <div id="charts"></div>
+  </section>
+
+  <!-- ======== More ======== -->
+  <section class="view" id="view-more">
+    <div class="card">
+      <h3>Connection</h3>
+      <div class="row">
+        <button class="btn primary" id="btnConnect" type="button">Connect to RocketGS</button>
+        <button class="btn" id="btnDisconnect" type="button">Disconnect</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="btnDemo" type="button">Demo flight</button>
+        <label class="btn" style="margin:0">Replay a CSV...<input type="file" id="fileCsv" accept=".csv,.CSV,text/csv,text/plain" style="display:none"></label>
+        <button class="btn" id="btnRecord" type="button">Record</button>
+      </div>
+      <p class="note" id="connNote">Bluetooth needs the Bluefy browser app (Safari can't use it). The ground station must run
+        RadioGroundStation.ino v3.10-BT, with the flight computer on v3.10 too (both on v3.9 still works, without the new extras).</p>
+    </div>
+    <div class="card">
+      <h3>Flight computer</h3>
+      <div class="grid2">
+        <button class="btn" data-cmd="r" type="button">Run tests</button>
+        <button class="btn" id="btnCal" type="button">Calibrate</button>
+        <button class="btn" data-cmd="a" type="button">Find north</button>
+        <button class="btn" data-cmd="z" type="button">Zero position (home)</button>
+        <button class="btn" data-cmd="l" type="button">New SD log file</button>
+        <button class="btn" data-cmd="x" type="button">Stop SD log</button>
+        <button class="btn" id="btnGyro" data-cmd="g" type="button">Gyro only: off</button>
+        <button class="btn" id="btnCutout" type="button">GPS cutout: off</button>
+      </div>
+      <p class="note">Commands go up by radio; the ground station repeats each one until the flight computer confirms it.
+        GPS cutout (flight computer v3.10): the red line carries on without the GPS until you turn it off again.</p>
+    </div>
+    <div class="card">
+      <h3>Dead reckoning (purple line)</h3>
+      <div class="row">
+        <span class="note" style="margin:0">Riding in</span>
+        <div class="seg" id="drSeg"><button type="button" data-m="car">a car</button><button type="button" data-m="free">a rocket / other</button></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="note" style="margin:0">GPS for it</span>
+        <select id="drGps">
+          <option value="0">Never (pure dead reckoning)</option><option value="1">every 1 s</option><option value="5">every 5 s</option>
+          <option value="10">every 10 s</option><option value="30">every 30 s</option><option value="60">every 1 min</option>
+          <option value="120">every 2 min</option><option value="300">every 5 min</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="btnDrRestart" type="button">Restart it here</button>
+      </div>
+      <p class="note">Worked out on this phone without the GPS, by a Kalman filter: the accelerometer (the high-g one when
+        the BNO086 is overloaded), the gyro and the barometer, plus standing still (speed is zero) and, in a car, that a car
+        can't slide sideways. For that it learns by itself how the board sits on the car, at any angle: from speeding up,
+        braking and turns, in the first minute or so of driving. It starts from the flight computer's position, speed and
+        direction, then never uses the GPS again, unless you pick "GPS for it" above: then it gets one GPS fix every so
+        often (the white-ringed dots on the map), which also teaches it its sensors' errors. With the flight computer's
+        v3.10 it also uses the BNO086's own orientation and its compass. The circle around its end is its own guess of how unsure it is: with the
+        board on a shaking mount (outside the car) the real error is often several times bigger. Restart it to see how far
+        it gets from a known spot.</p>
+    </div>
+    <div class="card">
+      <h3>Drive (navigation)</h3>
+      <p class="note" style="margin:0">Set a destination on the Map (Destination: search, tap it, or press and hold on the map). The
+        Drive tab then shows the route ahead of the car on the camera picture (phone in a windshield mount, camera facing the
+        road) or on a drawn view, with the next turn, arrival time and speed. Use Adjust once to line the path up with your
+        lane. Position and direction: from the flight computer, else the phone's GPS. Routes need internet.</p>
+    </div>
+    <div class="card">
+      <h3>Drive recordings</h3>
+      <div id="drvList"></div>
+      <p class="note">Records the camera, the flight computer's rows and the phone's sensors together (Drive tab: Record drive), so the lane
+        and road features can be tested on your real roads. Start it before you drive off and stop it when parked. It stays on this phone until you save it.</p>
+      <p class="note" id="drvRoom"></p>
+    </div>
+    <div class="card">
+      <h3>My car</h3>
+      <div class="carrow">
+        <label for="carW">Width (without mirrors)</label><input type="number" id="carW" inputmode="decimal"><span class="carUnit"></span>
+        <label for="carL">Length</label><input type="number" id="carL" inputmode="decimal"><span class="carUnit"></span>
+        <label for="carWb">Front wheels to rear wheels</label><input type="number" id="carWb" inputmode="decimal"><span class="carUnit"></span>
+        <label for="carFwd">Board: ahead of the rear wheels</label><input type="number" id="carFwd" inputmode="decimal"><span class="carUnit"></span>
+        <label for="carLeft">Board: left of the middle (right: minus)</label><input type="number" id="carLeft" inputmode="text"><span class="carUnit"></span>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="carReset" type="button">Back to the built-in numbers</button></div>
+    </div>
+    <div class="card">
+      <h3>Link check</h3>
+      <div id="linkText">Connect to the ground station first.</div>
+      <button class="btn small" id="linkCopy" type="button">Copy this</button>
+    </div>
+    <div class="card">
+      <h3>Ground station</h3>
+      <div id="gsText" class="note" style="margin:0 0 8px">Not placed yet.</div>
+      <div class="grid2">
+        <button class="btn" id="btnGsHere" type="button">I'm at it (phone GPS)</button>
+        <button class="btn" id="btnGsTap" type="button">Tap it on the map</button>
+        <button class="btn" id="btnGsDist" type="button">Distance + direction...</button>
+        <button class="btn" id="btnGsClear" type="button">Remove it</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Display</h3>
+      <div class="row">
+        <span class="note" style="margin:0">Units</span>
+        <div class="seg" id="unitSeg"><button type="button" data-u="m">metres</button><button type="button" data-u="ft">feet</button></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="btnClearTrack" type="button">Clear the map track</button>
+        <button class="btn" id="btnClearTiles" type="button">Delete saved map tiles</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Messages</h3>
+      <div id="log"></div>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="logCopy" type="button">Copy the messages</button></div>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button type="button" class="active" data-view="flight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 13l6-1h6l6 1M12 12v3"/></svg>Flight</button>
+  <button type="button" data-view="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Map</button>
+  <button type="button" data-view="drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 21L10.5 3M16 21L13.5 3M12 7v2M12 12v2M12 17v2"/></svg>Drive</button>
+  <button type="button" data-view="graphs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M5 16l4-6 4 3 6-8"/></svg>Graphs</button>
+  <button type="button" data-view="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
+</nav>
+
+<div class="modal" id="gsModal"><div class="sheet">
+  <h2>Ground station position</h2>
+  <div class="note" id="gsModalRocket" style="margin:0"></div>
+  <label>Distance to the rocket</label>
+  <div class="row"><input type="number" id="gsDist" value="150" min="0" step="0.1" inputmode="decimal">
+    <div class="seg" id="gsUnitSeg"><button type="button" data-u="m" class="on">m</button><button type="button" data-u="ft">ft</button></div></div>
+  <label>Direction to the rocket (degrees from north, clockwise)</label>
+  <input type="number" id="gsAngle" value="0" min="0" max="360" step="0.1" inputmode="decimal">
+  <label>North is</label>
+  <select id="gsNorth"><option value="true">true north (map north)</option><option value="mag">magnetic north (a compass needle)</option></select>
+  <div class="row" style="margin-top:14px; justify-content:flex-end">
+    <button class="btn" id="gsCancel" type="button">Cancel</button><button class="btn primary" id="gsOk" type="button">Place it</button>
+  </div>
+</div></div>
+<div class="modal" id="askModal"><div class="sheet">
+  <h2 id="askTitle"></h2>
+  <div id="askText" style="font-size:14.5px; white-space:pre-line"></div>
+  <div class="row" style="margin-top:14px; justify-content:flex-end">
+    <button class="btn" id="askNo" type="button">Cancel</button><button class="btn primary" id="askYes" type="button">OK</button>
+  </div>
+</div></div>
+<div class="modal" id="destModal"><div class="sheet">
+  <h2>Destination</h2>
+  <div class="note" id="destCur" style="margin:0 0 8px"></div>
+  <form class="row" id="destForm" style="flex-wrap:nowrap"><input type="search" id="destQ" placeholder="Address, place, or 40.12, -75.34" style="flex:1" enterkeyhint="search" autocomplete="off">
+    <button class="btn primary" id="destGo" type="submit">Search</button></form>
+  <div id="destResults"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn" id="destPick" type="button">Tap it on the map</button>
+    <button class="btn" id="destClear" type="button">Clear</button>
+    <button class="btn" id="destClose" type="button">Close</button>
+  </div>
+  <p class="note">Or press and hold anywhere on the map. Search: OpenStreetMap (Nominatim); routes: OSRM. Both need internet,
+    and get the place you search for and where you start from.</p>
+</div></div>
+<div class="modal" id="drvModal"><div class="sheet">
+  <h2 id="drvTitle"></h2>
+  <div class="note" id="drvNote" style="margin:0"></div>
+  <div id="drvBtns"></div>
+</div></div>
+<div class="modal" id="noticeModal"><div class="sheet" role="dialog" aria-labelledby="noticeTitle">
+  <h2 id="noticeTitle">Before you drive with this</h2>
+  <p>This is a hobby display. It can't drive, steer or warn you, and the path it draws can be wrong.</p>
+  <p>Watch the road, not the phone. Set everything up while parked, keep the phone in its mount, and follow your local laws on phones and phone mounts.</p>
+  <button class="btn primary" id="noticeOk" type="button">I understand</button>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script src="nav2/leaflet.js?v=1"></script>
+<script src="nav2/fields.js?v=1"></script>
+<script src="nav2/util.js?v=1"></script>
+<script src="nav2/notice.js?v=1"></script>
+<script src="nav2/car.js?v=1"></script>
+<script src="nav2/drf.js?v=1"></script>
+<script src="nav2/mount.js?v=1"></script>
+<script src="nav2/rows.js?v=1"></script>
+<script src="nav2/link.js?v=1"></script>
+<script src="nav2/deadreck.js?v=1"></script>
+<script src="nav2/bluetooth.js?v=1"></script>
+<script src="nav2/demo.js?v=1"></script>
+<script src="nav2/replay.js?v=1"></script>
+<script src="nav2/record.js?v=1"></script>
+<script src="nav2/driverec.js?v=1"></script>
+<script src="nav2/views.js?v=1"></script>
+<script src="nav2/map.js?v=1"></script>
+<script src="nav2/panels.js?v=1"></script>
+<script src="nav2/ui.js?v=1"></script>
+<script src="nav2/navi.js?v=1"></script>
+<script src="nav2/pose.js?v=1"></script>
+<script src="nav2/camera.js?v=1"></script>
+<script src="nav2/draw.js?v=1"></script>
+<script src="nav2/drive.js?v=1"></script>
+<script src="nav2/main.js?v=1"></script>
+<script>
+  if (!window.NAV2_OK) document.body.insertAdjacentHTML("beforeend", '<div id="loadFail"><b>Not everything loaded.</b> Check the signal and reload the page. If it keeps happening, the "nav2" folder next to this page is incomplete.</div>');
+</script>
+</body>
+</html>
