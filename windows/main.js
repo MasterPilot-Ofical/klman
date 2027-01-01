@@ -37,11 +37,14 @@ app.whenReady().then(() => {
   wc.on("will-navigate", (e, url) => { if (!own(url)) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
   wc.on("before-input-event", (e, k) => { if (k.type !== "keyDown") return; if (k.key === "F11") win.setFullScreen(!win.isFullScreen()); else if (k.key === "F5" || (k.control && k.key.toLowerCase() === "r")) e.preventDefault(); else if (k.key === "F12") wc.toggleDevTools(); });
   // "Connect": takes the ground station as soon as it's heard; gives up after 30 s
-  let found = null, timer = 0;
+  // (the list only holds what the page asked for; Windows sometimes doesn't know the name, then the one that's there is it)
+  let found = null, timer = 0, soon = 0, heard = [];
   wc.on("select-bluetooth-device", (e, list, done) => {
-    e.preventDefault(); found = done; const d = list.find(x => x.deviceName === "RocketGS");
-    const end = id => { clearTimeout(timer); timer = 0; const f = found; found = null; if (f) f(id); };
-    if (d) end(d.deviceId); else if (!timer) timer = setTimeout(() => { end(""); wc.executeJavaScript("toast('RocketGS was not found. Is the ground station on, and no phone connected to it?', 6000)").catch(() => {}); }, 30000);
+    e.preventDefault(); found = done; heard = list; const d = list.find(x => x.deviceName === "RocketGS");
+    const end = id => { clearTimeout(timer); clearTimeout(soon); timer = soon = 0; const f = found; found = null; if (f) f(id); };
+    if (d) return end(d.deviceId);
+    if (list.length && !soon) soon = setTimeout(() => { if (heard.length === 1) end(heard[0].deviceId); else soon = 0; }, 5000);
+    if (!timer) timer = setTimeout(() => { end(""); wc.executeJavaScript("toast('RocketGS was not found. Is the ground station on, and no phone connected to it?', 6000)").catch(() => {}); }, 30000);
   });
   win.loadURL(HOME);
   if (smoke) wc.once("did-finish-load", () => test(wc));

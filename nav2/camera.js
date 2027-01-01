@@ -10,8 +10,9 @@ const cam = {
     const ok = await this.open(); cal.view = ok ? "camera" : "chase"; if (ok) saveCal();
     return ok;
   },
-  async open() {                           // just the camera (the drive recording needs it in the drawn view too)
-    if (this.on) return true;
+  // just the camera (the drive recording needs it in the drawn view too). Asked twice while it's still opening: one camera.
+  open() { if (this.on) return Promise.resolve(true); return this.opening || (this.opening = this.openOne().finally(() => { this.opening = null; })); },
+  async openOne() {
     const vid = $("camVideo");
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       this.err = "This browser can't open the camera" + (navigator.bluetooth ? " (Bluefy may not have camera access: see the note in Adjust)" : "") + ". Showing the drawn view instead.";
@@ -61,7 +62,7 @@ const cam = {
       vid.requestVideoFrameCallback(tick); setTimeout(() => end(performance.now(), n), ms * 2); });
   },
   async measure() { const s = this.stream; while (this.on && this.stream === s) { this.fps = await this.rate(4000); await new Promise(r => setTimeout(r, 4000)); } },
-  async use(label) { cal.device = label; saveCal(); if (!this.on) return; this.stop(true); lane.reset(); await this.start(); driveHud(true); },
+  async use(label) { if (this.opening) await this.opening; cal.device = label; saveCal(); if (!this.on) return; this.stop(true); lane.reset(); await this.start(); driveHud(true); },
   stop(force) { if (drec.on && !force) return; if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.on = false; $("camVideo").srcObject = null; },
   async startTilt() {                      // the phone's own tilt (so bumps and a tilted mount don't move the path)
     if (this.oriAsked) return; this.oriAsked = true;
