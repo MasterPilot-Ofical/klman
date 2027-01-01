@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15171c">
+<link rel="icon" href="data:,">
+<title>Phone check for the new telemetry viewer</title>
+<!--
+  probe.html - finds out what Bluefy on this iPhone can do, before the new viewer is built.
+  Needs the "probe" folder beside it (the speed tests). Everything runs on the phone: nothing is sent
+  anywhere. The results are text at the bottom of the page, to copy and paste into the chat.
+  Progress is saved after every test, so if the page crashes it carries on from there.
+-->
+<style>
+  :root { --bg: #15171c; --panel: #1d2026; --panel2: #23272f; --line: #2f343e; --text: #e6e8ec; --muted: #a3a9b6; --accent: #3f7fe6; --good: #7bd88f; --warn: #ffd166; --bad: #ff8585; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: calc(env(safe-area-inset-top, 0px) + 18px) 16px calc(env(safe-area-inset-bottom, 0px) + 40px); max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 23px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; } .note { color: var(--muted); font-size: 14.5px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 14px 0; }
+  button { font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 12px; min-height: 54px; width: 100%; padding: 12px 16px; }
+  button.plain { background: var(--panel2); border: 1px solid var(--line); color: var(--text); }
+  button:disabled { opacity: 0.45; } button + button { margin-top: 8px; }
+  button:focus-visible, textarea:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .pair button { margin: 0; }
+  #bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; margin: 14px 0 6px; } #bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  #status { min-height: 46px; font-size: 15px; }
+  #stage { position: relative; display: none; margin: 10px 0; background: #000; border-radius: 10px; overflow: hidden; }
+  #stage video, #stage canvas { display: block; width: 100%; } #stage canvas { position: absolute; inset: 0; height: 100%; }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; } li { padding: 7px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+  li b { font-weight: 500; } li span { text-align: right; font-variant-numeric: tabular-nums; } li small { grid-column: 1 / -1; color: var(--muted); font-size: 13.5px; }
+  .ok { color: var(--good); } .no { color: var(--bad); } .mid { color: var(--warn); }
+  textarea { width: 100%; height: 190px; background: #0f1115; color: #c8ccd4; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 12px/1.4 ui-monospace, Menlo, monospace; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>Phone check</h1>
+<p>This finds out what Bluefy can do on this iPhone, so the new viewer is built for what really works. Do it parked or at home, on Wi-Fi: it downloads about 50 MB. Nothing is sent anywhere.</p>
+
+<section>
+  <h2>1. Test the phone</h2>
+  <p class="note">About 3 minutes. Allow motion and the camera when it asks, point the camera at anything, and keep this page open.</p>
+  <button id="go" type="button">Start the tests</button>
+  <div id="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <div id="status" aria-live="polite"></div>
+  <div id="stage"><video id="vid" playsinline muted autoplay></video><canvas id="over"></canvas></div>
+</section>
+
+<section>
+  <h2>2. Test the ground station</h2>
+  <p class="note">Switch on the flight computer and the ground station first. This reads which version is running and checks that no rows are lost while the camera is busy. About 30 seconds.</p>
+  <button id="btGo" type="button">Connect to RocketGS</button>
+  <div id="btStatus" class="note" style="margin-top:10px" aria-live="polite"></div>
+</section>
+
+<section>
+  <h2>3. Test saving a file</h2>
+  <p class="note">The new viewer should be able to record a drive. Try both buttons, then say whether the file showed up in Photos or Files.</p>
+  <div id="saveBtns"><button id="sv_share" type="button" class="plain">Save with the share menu</button><button id="sv_download" type="button" class="plain">Save as a download</button></div>
+  <div id="saveAsk" style="display:none"><p id="saveQ" style="margin-top:4px"></p><div class="pair"><button id="saveYes" type="button">Yes, it's there</button><button id="saveNo" type="button" class="plain">No</button></div></div>
+  <div id="saveStatus" class="note" style="margin-top:10px" aria-live="polite"></div>
+</section>
+
+<section>
+  <h2>4. Send the results</h2>
+  <p class="note">Copy this text and paste it into the chat with Claude. Your position is not in it.</p>
+  <button id="copy" type="button">Copy the results</button>
+  <textarea id="out" readonly aria-label="Results"></textarea>
+  <button id="again" type="button" class="plain" style="margin-top:8px">Clear and start over</button>
+</section>
+
+<section><h2>What it found</h2><ul id="list"><li><b>Nothing yet</b></li></ul></section>
+
+<script src="probe/bench.js"></script>
+<script>
+"use strict";
+const VERSION = "probe 1, 2027-01-01";
+const $ = id => document.getElementById(id), now = () => performance.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
+const BASE = new URL("probe/", location.href).href;
+const KEY = "nav2_probe_v1";
+let R = { done: {}, bench: {}, running: null, crashed: [] };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.done) R = s; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(R)); } catch (e) {} };
+if (R.running) { R.crashed.push(R.running); R.done[R.running] = true; R.running = null; save(); }   // the page died during that test
+const err = e => String(e && (e.name && e.name !== "Error" ? e.name + ": " : "") + (e.message || e)).slice(0, 220);
+const med = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+const r1 = x => Math.round(x * 10) / 10;
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error((what || "no answer") + " after " + ms / 1000 + " s")), ms))]);
+
+const MODELS = {
+  yolox:   { name: "YOLOX-nano", use: "finds cars and people", file: "yolox_nano_320.onnx", shape: [1, 3, 320, 320], mb: 3.7 },
+  nanodet: { name: "NanoDet-Plus-m", use: "finds cars and people", file: "nanodet_plus_m_320.onnx", shape: [1, 3, 320, 320], mb: 4.8 },
+  yolop:   { name: "YOLOP", use: "road, lane lines and cars", file: "yolop_320.onnx", shape: [1, 3, 320, 320], mb: 16 },
+  ssd:     { name: "SSDLite-MobileNet", use: "finds cars and people", file: "ssdlite.json", shape: [1, 320, 320, 3], mb: 9 },
+};
+const RTS = { "ort-cpu": "processor", "ort118-cpu": "processor, older runtime", "ort-webgl": "graphics chip, WebGL", "ort-webgpu": "graphics chip, WebGPU", "tf-wasm": "processor, TensorFlow", "tf-webgl": "graphics chip, WebGL, TensorFlow", "tf-webgpu": "graphics chip, WebGPU, TensorFlow" };
+const JOBS = [["ort-cpu", "yolox"], ["ort118-cpu", "yolox"], ["ort-cpu", "nanodet"], ["ort-cpu", "yolop"], ["ort-webgl", "yolox"], ["ort-webgl", "nanodet"],
+              ["tf-webgl", "ssd"], ["tf-wasm", "ssd"], ["ort-webgpu", "yolox"], ["ort-webgpu", "nanodet"], ["ort-webgpu", "yolop"], ["tf-webgpu", "ssd"]];
+
+// ------------------------------------------------------------------ workers
+function startWorker() {                       // {call(cmd, arg, onProgress), kill()}: calls into probe/bench.js
+  const w = new Worker(BASE + "bench.js"), wait = new Map(); let id = 0;
+  w.onmessage = e => { const m = e.data, c = wait.get(m.id); if (!c) return;
+    if (m.kind === "progress") { c.beat(); if (c.onProgress) c.onProgress(m.bytes); return; }
+    clearInterval(c.timer); wait.delete(m.id); m.kind === "done" ? c.ok(m.result) : c.no(new Error(m.message)); };
+  w.onerror = e => { for (const c of wait.values()) { clearInterval(c.timer); c.no(new Error("worker: " + (e.message || "couldn't start"))); } wait.clear(); };
+  return {
+    call(cmd, arg, onProgress, transfer, quietMs = 60000) {
+      return new Promise((ok, no) => {
+        let last = now(); const my = ++id;
+        const timer = setInterval(() => { if (now() - last > quietMs) { clearInterval(timer); wait.delete(my); no(new Error("no answer for " + quietMs / 1000 + " s")); } }, 1000);
+        wait.set(my, { ok, no, onProgress, timer, beat: () => last = now() });
+        w.postMessage({ id: my, cmd, arg }, transfer || []);
+      });
+    },
+    kill() { for (const c of wait.values()) { clearInterval(c.timer); c.no(new Error("stopped")); } wait.clear(); w.terminate(); },
+  };
+}
+
+// ------------------------------------------------------------------ camera
+const cam = { stream: null };
+async function openCamera(w, h) {
+  closeCamera();
+  cam.stream = await withTimeout(navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } }), 60000, "the camera didn't open");
+  const v = $("vid"); v.srcObject = cam.stream; $("stage").style.display = "block";
+  await withTimeout(v.play(), 8000, "the camera picture didn't start").catch(() => {});
+  const t0 = now(); while (!v.videoWidth && now() - t0 < 5000) await sleep(50);
+  if (!v.videoWidth) throw new Error("no picture from the camera");
+  return v;
+}
+function closeCamera() { if (cam.stream) cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; $("vid").srcObject = null; $("stage").style.display = "none"; }
+function onFrames(v, fn) {                     // calls fn for every camera picture (or every screen refresh); returns a stop function
+  let on = true; const rvfc = "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+  const tick = (t, meta) => { if (!on) return; fn(t, meta); rvfc ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick); };
+  rvfc ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
+  return () => { on = false; };
+}
+
+// ------------------------------------------------------------------ the tests
+const wasmOk = bytes => { try { return WebAssembly.validate(new Uint8Array(bytes)); } catch (e) { return false; } };
+const memOk = (max, shared) => { try { return !!new WebAssembly.Memory({ initial: 256, maximum: max, shared }); } catch (e) { return false; } };
+const motion = { asked: false, state: "not asked", ori: 0, mot: 0, sample: {} };
+async function askMotion() {                   // must run first, straight from the tap
+  if (motion.asked) return; motion.asked = true;
+  try {
+    const ask = async C => typeof C !== "undefined" && typeof C.requestPermission === "function" ? C.requestPermission() : typeof C === "undefined" ? "missing" : "no permission needed";
+    const a = ask(window.DeviceOrientationEvent), b = ask(window.DeviceMotionEvent);
+    motion.state = "orientation: " + await a + ", motion: " + await b;
+  } catch (e) { motion.state = err(e); }
+  addEventListener("deviceorientation", e => { if (e.beta === null) return; motion.ori++; Object.assign(motion.sample, { beta: r1(e.beta), gamma: r1(e.gamma), alpha: e.alpha !== null, compass: typeof e.webkitCompassHeading === "number" }); });
+  addEventListener("devicemotion", e => { const r = e.rotationRate, a = e.accelerationIncludingGravity, l = e.acceleration; if (!a || a.x === null) return; motion.mot++;
+    Object.assign(motion.sample, { gyro: !!(r && r.alpha !== null), accel: [a.x, a.y, a.z].map(r1).join(" "), linear: !!(l && l.x !== null), interval: e.interval }); });
+}
+
+const TESTS = [
+  ["features", "Looking at the browser", async () => {
+    const f = {};
+    f.https = isSecureContext; f.bluetooth = !!navigator.bluetooth; f.camera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    f.frameCallback = "requestVideoFrameCallback" in HTMLVideoElement.prototype; f.worker = typeof Worker !== "undefined"; f.offscreenCanvas = typeof OffscreenCanvas !== "undefined";
+    f.isolated = !!window.crossOriginIsolated; f.sharedArrayBuffer = typeof SharedArrayBuffer !== "undefined";
+    f.simd = wasmOk([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]);
+    f.relaxedSimd = wasmOk([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,15,1,13,0,65,1,253,15,65,2,253,15,253,128,2,11]);
+    f.jspi = typeof WebAssembly === "object" && "Suspending" in WebAssembly;
+    f.wasmShared4GB = memOk(65536, true); f.wasmShared512MB = memOk(8192, true);
+    f.recorder = typeof MediaRecorder !== "undefined"; f.battery = typeof navigator.getBattery === "function"; f.location = !!navigator.geolocation;
+    f.fullscreen = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+    f.share = !!navigator.share; f.clipboard = !!(navigator.clipboard && navigator.clipboard.writeText); f.vibrate = !!navigator.vibrate; f.speech = typeof speechSynthesis !== "undefined";
+    f.cores = navigator.hardwareConcurrency || 0; f.screen = screen.width + "x" + screen.height + " @" + devicePixelRatio; f.orientation = (screen.orientation && screen.orientation.type) || String(window.orientation);
+    f.agent = navigator.userAgent;
+    try { f.gl = window.ProbeBench ? ProbeBench.webglInfo(document.createElement("canvas")) : {}; } catch (e) { f.gl = { error: err(e) }; }
+    try { const a = navigator.gpu && await withTimeout(navigator.gpu.requestAdapter(), 5000); f.webgpu = !!a; if (a) f.webgpuFeatures = [...a.features].filter(x => /f16|timestamp|subgroup/.test(x)).join(" "); } catch (e) { f.webgpu = false; f.webgpuError = err(e); }
+    try { const w = startWorker(); f.inWorker = await w.call("caps", {}, null, null, 10000); w.kill(); } catch (e) { f.inWorker = { error: err(e) }; }
+    R.features = f;
+  }],
+  ["storage", "Trying the phone's storage", async () => {
+    const s = R.storage = {};
+    try { const c = await caches.open("probe"); await c.put("probe-x", new Response("x")); s.cache = !!await c.match("probe-x"); await caches.delete("probe"); } catch (e) { s.cache = err(e); }
+    try {
+      s.indexedDB = await withTimeout(new Promise((ok, no) => {
+        const q = indexedDB.open("probe", 1); q.onupgradeneeded = () => q.result.createObjectStore("t"); q.onerror = () => no(q.error);
+        q.onsuccess = () => { const d = q.result, t0 = now(), tx = d.transaction("t", "readwrite"); tx.objectStore("t").put(new Blob([new Uint8Array(8e6)]), 1); tx.onerror = tx.onabort = () => no(tx.error);
+          tx.oncomplete = () => { const ms = now() - t0; d.close(); indexedDB.deleteDatabase("probe"); ok("8 MB in " + Math.round(ms) + " ms"); }; };
+      }), 15000);
+    } catch (e) { s.indexedDB = "failed: " + err(e); }
+    try { if (navigator.storage && navigator.storage.estimate) s.quotaMB = Math.round((await navigator.storage.estimate()).quota / 1e6); } catch (e) { s.quotaMB = err(e); }
+    try { s.privateFiles = navigator.storage && navigator.storage.getDirectory ? !!await navigator.storage.getDirectory() : false; } catch (e) { s.privateFiles = err(e); }
+    try { if (!navigator.serviceWorker) s.serviceWorker = false; else { const g = await withTimeout(navigator.serviceWorker.register("probe/sw.js", { scope: "probe/" }), 8000); s.serviceWorker = true; await g.unregister(); } } catch (e) { s.serviceWorker = err(e); }
+    try { const l = await navigator.wakeLock.request("screen"); s.wakeLock = true; await l.release(); } catch (e) { s.wakeLock = navigator.wakeLock ? err(e) : false; }
+  }],
+  ["motion", "Reading the motion sensors: hold the phone", async () => {
+    await askMotion(); motion.ori = motion.mot = 0; const t0 = now(); await sleep(3000); const s = (now() - t0) / 1000;
+    R.motion = Object.assign({ permission: motion.state, orientationPerSec: Math.round(motion.ori / s), motionPerSec: Math.round(motion.mot / s), windowOrientation: typeof window.orientation }, motion.sample);
+  }],
+  ["camera", "Opening the camera", async () => {
+    const c = R.camera = { modes: [] };
+    if (!R.features.camera) { c.error = "this browser has no camera access"; return; }
+    try {
+      for (const [w, h] of [[1920, 1080], [1280, 720]]) {
+        const v = await openCamera(w, h), t = cam.stream.getVideoTracks()[0], s = t.getSettings ? t.getSettings() : {};
+        if (!c.cameras) { c.cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput").map(d => d.label || "?"); c.meta = ""; const k = t.getCapabilities ? t.getCapabilities() : {}; c.controls = ["zoom", "focusMode", "focusDistance", "exposureMode", "whiteBalanceMode", "torch"].filter(x => x in k).join(" "); if (k.zoom) c.zoomRange = k.zoom.min + ".." + k.zoom.max; }
+        await sleep(700); let n = 0, first = 0, last = 0; const stop = onFrames(v, (tm, m) => { n++; if (!first) first = tm; last = tm; if (m) c.meta = Object.keys(m).join(" "); });
+        await sleep(3000); stop();
+        c.modes.push({ asked: w + "x" + h, got: v.videoWidth + "x" + v.videoHeight, fps: n > 1 ? r1((n - 1) * 1000 / (last - first)) : 0, which: t.label, facing: s.facingMode, zoom: s.zoom });
+      }
+    } catch (e) { c.error = err(e); closeCamera(); }
+  }],
+  ["record", "Recording 3 seconds of video", async () => {
+    const r = R.record = {};
+    if (!R.features.recorder) { r.error = "no MediaRecorder"; return; }
+    r.types = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=hvc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8"].filter(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+    if (!cam.stream) { r.error = "no camera"; return; }
+    try {
+      const m = new MediaRecorder(cam.stream, Object.assign({ videoBitsPerSecond: 6e6 }, r.types[0] ? { mimeType: r.types[0] } : {})), parts = [];
+      m.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+      const ended = new Promise((ok, no) => { m.onstop = ok; m.onerror = e => no(e.error || new Error("recording failed")); });
+      m.start(1000); await sleep(3200); m.stop(); await withTimeout(ended, 8000);
+      clip = new Blob(parts, { type: m.mimeType }); r.got = m.mimeType; r.pieces = parts.length; r.mbitPerSec = r1(clip.size * 8 / 3.2e6);
+    } catch (e) { r.error = err(e); }
+  }],
+  ["birdseye", "Timing the picture work for lane lines", async () => { R.birdseye = birdsEye(cam.stream ? $("vid") : null); }],
+  ["files", "Looking for the speed-test files", async () => {
+    closeCamera();
+    try { const r = await fetch(BASE + "lib/ort-cpu.js", { method: "HEAD" }); R.files = r.ok && !!window.ProbeBench; } catch (e) { R.files = false; }
+  }],
+  ...JOBS.map(([rt, model]) => ["bench:" + rt + ":" + model, "Speed: " + MODELS[model].name + " on the " + RTS[rt], () => runBench(rt, model), rt]),
+  ["live", "Everything at once: camera, finding cars, drawing", async () => { R.live = await liveTest(12); }],
+];
+let clip = null;
+
+// A bird's-eye view of the road made by the graphics chip: what the lane-line finder will do with every picture
+function birdsEye(video) {
+  const out = {};
+  try {
+    let src = video;
+    if (!src || !src.videoWidth) { src = document.createElement("canvas"); src.width = 1280; src.height = 720; src.getContext("2d").fillRect(0, 0, 600, 700); out.source = "test picture"; }
+    const c = document.createElement("canvas"); c.width = 256; c.height = 512; const gl = c.getContext("webgl2", { antialias: false }); if (!gl) return { error: "no WebGL2" };
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, "#version 300 es\nout vec2 g; void main(){ vec2 q=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); g=vec2((q.x-0.5)*20.0,4.0+q.y*56.0); gl_Position=vec4(q*2.0-1.0,0,1); }"));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, "#version 300 es\nprecision highp float; in vec2 g; uniform sampler2D t; out vec4 o; vec3 at(vec2 w){ float f=0.77; return texture(t,vec2(0.5+f*w.x/w.y,0.5+f*1.78*1.2/w.y)).rgb; } void main(){ vec3 a=at(g),l=at(g-vec2(0.2,0)),r=at(g+vec2(0.2,0)); vec3 k=vec3(0.3,0.6,0.1); float y=dot(a,k),e=min(y-dot(l,k),y-dot(r,k)); o=vec4(y,clamp(e*4.0,0.0,1.0),clamp((min(a.r,a.g)-a.b)*3.0,0.0,1.0),1); }"));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); gl.useProgram(p);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.viewport(0, 0, 256, 512); const px = new Uint8Array(256 * 512 * 4), ms = [], up = [];
+    for (let i = 0; i < 40; i++) { const a = now(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); const b = now(); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 256, 512, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 5) { ms.push(now() - a); up.push(b - a); } }
+    Object.assign(out, { ms: r1(med(ms)), upload: r1(med(up)), glError: gl.getError() });
+    const x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext();
+  } catch (e) { out.error = err(e); }
+  return out;
+}
+
+async function runBench(rt, model) {
+  const key = rt + ":" + model, F = R.features, W = F.inWorker || {};
+  if (!R.files) { R.bench[key] = { skip: "files missing" }; return; }
+  if (rt === "ort118-cpu" && R.bench["ort-cpu:yolox"] && R.bench["ort-cpu:yolox"].ms) { R.bench[key] = { skip: "not needed" }; return; }   // only a backup
+  const inWorker = F.worker && !W.error && (!/webgl/.test(rt) || W.offscreenWebgl2) && (!/webgpu/.test(rt) || W.webgpu);
+  if (/webgpu/.test(rt) && !F.webgpu && !W.webgpu) { R.bench[key] = { skip: "no WebGPU" }; return; }
+  if (/webgl/.test(rt) && !(F.gl && F.gl.webgl2) && !W.offscreenWebgl2) { R.bench[key] = { skip: "no WebGL2" }; return; }
+  const arg = { rt, base: BASE, model: MODELS[model] }, prog = n => status("Speed: " + MODELS[model].name + " on the " + RTS[rt] + (n ? " (downloaded " + r1(n / 1e6) + " MB)" : ""));
+  let w = null;
+  try {
+    if (inWorker) { w = startWorker(); R.bench[key] = await w.call("bench", arg, prog); }
+    else R.bench[key] = Object.assign(await withTimeout(ProbeBench.bench(arg, m => prog(m.bytes)), 120000), { where: "page" });
+  } catch (e) { R.bench[key] = { error: err(e), where: inWorker ? "worker" : "page" }; }
+  if (w) w.kill();
+  await sleep(150);
+}
+
+// The real thing in small: camera picture -> find cars -> draw, all at once (and the Bluetooth rows, if connected)
+async function liveTest(seconds) {
+  const best = Object.keys(R.bench).filter(k => /^ort.*:yolox$/.test(k) && R.bench[k].ms && R.bench[k].where !== "page").sort((a, b) => R.bench[a].ms - R.bench[b].ms)[0];
+  const out = { detector: best || "none" }; let w = null, stop = () => {}, on = true;
+  try {
+    const v = await openCamera(1280, 720), ov = $("over"), g = ov.getContext("2d"); ov.width = v.videoWidth; ov.height = v.videoHeight;
+    if (best) { w = startWorker(); await w.call("liveOpen", { rt: best.split(":")[0], base: BASE, model: MODELS.yolox }); }
+    const S = { disp: [], cam: 0, det: 0, lat: [], net: [], prep: [], boxes: [], fail: "", most: 0 }, k = 320 / Math.max(v.videoWidth, v.videoHeight), sw = Math.round(v.videoWidth * k), shh = Math.round(v.videoHeight * k);
+    const useBitmap = typeof createImageBitmap === "function" && (R.features.inWorker || {}).offscreen2d; let busy = false, how = useBitmap ? "bitmap" : "canvas", pad = null, lastT = 0;
+    const grab = async () => {
+      if (how === "bitmap") { try { const b = await createImageBitmap(v, { resizeWidth: sw, resizeHeight: shh }); return [{ bitmap: b }, [b]]; } catch (e) { how = "canvas"; } }
+      if (!pad) { const c = document.createElement("canvas"); c.width = c.height = 320; pad = c.getContext("2d", { willReadFrequently: true }); pad.fillStyle = "#727272"; pad.fillRect(0, 0, 320, 320); }
+      pad.drawImage(v, 0, 0, sw, shh); const d = pad.getImageData(0, 0, 320, 320).data; return [{ rgba: d }, [d.buffer]];
+    };
+    stop = onFrames(v, async () => {
+      S.cam++; if (!w || busy || !on) return; busy = true; const t0 = now();
+      try { const [m, tr] = await grab(), r = await w.call("liveFrame", m, null, tr, 15000); S.det++; S.lat.push(now() - t0); S.net.push(r.net); S.prep.push(r.prep); S.boxes = r.boxes; S.most = Math.max(S.most, r.boxes.length); } catch (e) { if (on) S.fail = err(e); }
+      busy = false;
+    });
+    const t0 = now();
+    await new Promise(done => { const draw = t => {
+      if (lastT) S.disp.push(t - lastT); lastT = t; const W = ov.width, H = ov.height; g.clearRect(0, 0, W, H);
+      g.fillStyle = "rgba(62,126,255,0.35)"; for (let i = 0; i < 60; i++) { const a = H - H * 0.45 * i / 60, b = H - H * 0.45 * (i + 1) / 60, wa = W * 0.25 * (1 - i / 62), wb = W * 0.25 * (1 - (i + 1) / 62); g.beginPath(); g.moveTo(W / 2 - wa, a); g.lineTo(W / 2 + wa, a); g.lineTo(W / 2 + wb, b); g.lineTo(W / 2 - wb, b); g.fill(); }
+      g.strokeStyle = "#ffd166"; g.fillStyle = "#ffd166"; g.lineWidth = W / 300; g.font = "600 " + Math.round(W / 34) + "px sans-serif";
+      for (const b of S.boxes) { g.strokeRect(b[0] / k, b[1] / k, (b[2] - b[0]) / k, (b[3] - b[1]) / k); g.fillText(ProbeBench.names[b[5]] + " " + Math.round(b[4] * 100) + "%", b[0] / k + 4, Math.max(20, b[1] / k - 6)); }
+      now() - t0 < seconds * 1000 ? requestAnimationFrame(draw) : done(); }; requestAnimationFrame(draw); });
+    const s = (now() - t0) / 1000, d = S.disp.slice().sort((a, b) => a - b);
+    Object.assign(out, { picture: v.videoWidth + "x" + v.videoHeight, screenFps: r1(S.disp.length / s), slowestFrames: Math.round(d[Math.floor(d.length * 0.98)] || 0), cameraFps: r1(S.cam / s), detectPerSec: r1(S.det / s), delayMs: Math.round(med(S.lat) || 0), netMs: r1(med(S.net) || 0), prepMs: r1(med(S.prep) || 0), grabbedWith: how, mostBoxes: S.most });
+    if (S.fail) out.error = S.fail;
+  } catch (e) { out.error = err(e); }
+  on = false; stop(); if (w) w.kill(); closeCamera(); return out;
+}
+
+// ------------------------------------------------------------------ running them
+function status(t) { $("status").textContent = t; }
+let busyAll = false;
+async function runAll() {
+  if (busyAll) return; busyAll = true; $("go").disabled = true; const asked = askMotion();
+  let lock = null; try { lock = await navigator.wakeLock.request("screen"); } catch (e) {} const awake = !!lock;
+  await asked; R.version = VERSION; R.when = new Date().toISOString().slice(0, 16);
+  for (let i = 0; i < TESTS.length; i++) {
+    const [id, label, fn] = TESTS[i], pc = Math.round(100 * i / TESTS.length); $("bar").firstElementChild.style.width = pc + "%"; $("bar").setAttribute("aria-valuenow", pc);
+    if (R.done[id] && !(id === "features" && !R.features)) continue;
+    status(label + "..."); R.running = id; save();
+    try { await fn(); } catch (e) { (R.errors = R.errors || {})[id] = err(e); }
+    if (id === "storage" && awake) R.storage.wakeLock = true;
+    R.running = null; R.done[id] = true; save(); show();
+  }
+  $("bar").firstElementChild.style.width = "100%"; $("bar").setAttribute("aria-valuenow", 100); closeCamera(); R.finished = true; save(); show();
+  status("Done. Go on to step 2 if the ground station is at hand, or copy the results in step 4.");
+  $("go").textContent = "Run the tests again"; $("go").disabled = false; busyAll = false; if (lock) lock.release().catch(() => {});
+}
+$("go").addEventListener("click", () => { if (R.finished) { const bt = R.bt, sv = R.save; R = { done: {}, bench: {}, running: null, crashed: [], bt, save: sv }; } runAll(); });
+$("again").addEventListener("click", () => { localStorage.removeItem(KEY); location.reload(); });
+if (Object.keys(R.done).length && !R.finished) { $("go").textContent = "Carry on with the tests"; status(R.crashed.length ? "The page stopped during a test. That's useful to know: it will skip that one." : "Not finished yet."); }
+if (R.finished) { $("go").textContent = "Run the tests again"; status("Done. The results are in step 4."); }
+
+// ------------------------------------------------------------------ Bluetooth
+const NUS = "6e400001-b5a3-f393-e0a9-e50e24dcca9e", RX = NUS.replace("0001", "0002"), TX = NUS.replace("0001", "0003");
+$("btGo").addEventListener("click", async () => {
+  const say = t => $("btStatus").textContent = t, B = {}; $("btGo").disabled = true; let dev = null;
+  try {
+    if (!navigator.bluetooth) throw new Error("this browser can't use Bluetooth. Open this page in Bluefy.");
+    if (busyAll) throw new Error("wait until the tests in step 1 are done.");
+    say("Choose RocketGS in the list...");
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { name: "RocketGS" }], optionalServices: [NUS] });
+    say("Connecting..."); const svc = await (await dev.gatt.connect()).getPrimaryService(NUS), tx = await svc.getCharacteristic(TX), rx = await svc.getCharacteristic(RX);
+    let buf = "", names = null, rows = [], maxNote = 0, notes = [], rowLen = [], last = null, widths = {};
+    tx.addEventListener("characteristicvaluechanged", e => {
+      const d = e.target.value; maxNote = Math.max(maxNote, d.byteLength); for (let i = 0; i < d.byteLength; i++) buf += String.fromCharCode(d.getUint8(i));
+      for (let n; (n = buf.indexOf("\n")) >= 0;) {
+        const line = buf.slice(0, n).trim(); buf = buf.slice(n + 1);
+        if (line.startsWith("#FIELDS,")) names = line.slice(8).split(",");
+        else if (line.startsWith("D,")) { const v = line.split(",").slice(1); widths[v.length] = (widths[v.length] || 0) + 1; rows.push([now(), v]); rowLen.push(line.length); last = v; }
+        else if (/^#RADIO.*(couldn't keep up|different version|lost)/.test(line)) notes.push(line.slice(0, 160));
+      }
+    });
+    await tx.startNotifications(); await rx.writeValue(new TextEncoder().encode("d\n"));
+    const count = from => { const q = rows.filter(r => r[0] >= from), at = n => names ? names.indexOf(n) : -1, gaps = q.slice(1).map((r, i) => r[0] - q[i][0]), s = (now() - from) / 1000, im = at("link_mode"), kinds = [0, 0, 0]; if (im >= 0) q.forEach(r => kinds[r[1][im]]++);
+      const ih = at("rate_hz"), sent = ih >= 0 && q.length ? r1(q.reduce((a, r) => a + Number(r[1][ih]), 0) / q.length) : null; return { rowsPerSec: r1(q.length / s), flightComputerSends: sent, full_fast_compact: kinds.join("/"), longestGapMs: Math.round(Math.max(0, ...gaps)), brokenRows: names ? q.filter(r => r[1].length !== names.length).length : null }; };
+    say("Connected: counting rows for 10 seconds..."); await sleep(1500); let t = now(); await sleep(10000); B.quiet = count(t);
+    B.columns = names ? names.length : null; const n = names ? names.length : last ? last.length : 0;
+    B.version = { 61: "v3.9 (radio)", 67: "v3.10 (radio)", 58: "v3.9 (cable)", 64: "v3.10 (cable)" }[n] || "unknown (" + n + " columns)"; if (!names) B.guessedFromRow = true;
+    B.biggestPiece = maxNote; B.rowChars = med(rowLen); if (names && last) for (const k of ["rssi_dbm", "nav_flags", "gps_fix", "gps_sats", "mag_acc", "mag_ut", "yaw_sig", "gps_lag_ms", "log_state"]) { const i = names.indexOf(k); if (i >= 0) B[k] = last[i]; }
+    if (R.features && R.features.camera && R.files) { say("Flight computer " + B.version + ". Now the same with the camera running..."); t = now() + 2500; const L = await liveTest(12); B.withCamera = count(t); B.withCamera.screenFps = L.screenFps; B.withCamera.detectPerSec = L.detectPerSec; if (L.error) B.withCamera.error = L.error; }
+    B.notes = notes.slice(-3);
+    say(rows.length ? "Done: flight computer " + B.version + ", " + B.quiet.rowsPerSec + " rows a second." : "Connected to the ground station, but no data rows came. Is the flight computer on?");
+  } catch (e) { B.error = err(e); say(e && e.name === "NotFoundError" ? "RocketGS wasn't chosen. Tap the button to try again." : "That didn't work: " + B.error); }
+  try { if (dev && dev.gatt.connected) dev.gatt.disconnect(); } catch (e) {}
+  if (!(B.error && R.bt && !R.bt.error)) R.bt = B; save(); show(); $("btGo").disabled = false;
+});
+
+// ------------------------------------------------------------------ saving a file
+function askSaved(how) { $("saveBtns").style.display = "none"; $("saveAsk").style.display = ""; $("saveQ").textContent = "Did the file show up in Photos or Files?";
+  const end = a => { (R.save = R.save || {})[how] = Object.assign(R.save[how] || {}, { arrived: a }); save(); show(); $("saveBtns").style.display = ""; $("saveAsk").style.display = "none"; $("saveStatus").textContent = "Noted. " + (Object.keys(R.save).length < 2 ? "Now try the other button." : "Go on to step 4."); };
+  $("saveYes").onclick = () => end("yes"); $("saveNo").onclick = () => end("no"); }
+function testFile() { const vid = clip && clip.size, type = vid ? clip.type.split(";")[0] : "text/csv"; return new File([vid ? clip : "t_ms,test\n1,2\n"], "probe-test." + (vid ? (/mp4/.test(type) ? "mp4" : "webm") : "csv"), { type }); }
+$("sv_share").addEventListener("click", async () => {
+  const f = testFile(), s = (R.save = R.save || {}).share = { file: f.type, canShare: !!(navigator.canShare && navigator.canShare({ files: [f] })) };
+  try { await navigator.share({ files: [f] }); s.result = "finished"; askSaved("share"); } catch (e) { s.result = navigator.share ? err(e) : "no share menu"; $("saveStatus").textContent = e.name === "AbortError" ? "You closed the share menu. Tap again and choose Save." : "The share menu doesn't work here. Try the other button."; }
+  save(); show();
+});
+$("sv_download").addEventListener("click", () => {
+  const f = testFile(), a = document.createElement("a"), s = (R.save = R.save || {}).download = { file: f.type };
+  try { a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); s.result = "started"; setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000); } catch (e) { s.result = err(e); }
+  save(); show(); askSaved("download");
+});
+
+// ------------------------------------------------------------------ showing the results
+function text() {
+  const L = [(R.version || VERSION) + "  " + (R.when || "") + (R.finished ? "" : "  NOT FINISHED")], sec = (n, o) => { if (o === undefined) return; L.push("[" + n + "]"); for (const [k, v] of Object.entries(o)) L.push("  " + k + ": " + (v && typeof v === "object" ? JSON.stringify(v) : v)); };
+  if (R.crashed.length) L.push("PAGE CRASHED DURING: " + R.crashed.join(", "));
+  sec("browser", R.features); sec("storage", R.storage); sec("motion", R.motion); sec("camera", R.camera); sec("recording", R.record); sec("birds-eye", R.birdseye);
+  if (R.files === false) L.push("SPEED-TEST FILES NOT FOUND (the probe folder)");
+  L.push("[speed, ms per picture]"); for (const [k, b] of Object.entries(R.bench)) L.push("  " + k + ": " + (b.ms ? b.ms + "  (slow ones " + b.p90 + ", first " + b.first + ", load " + b.load + ", n " + b.n + (b.sane ? "" : ", OUTPUT LOOKS WRONG") + (b.where ? ", in page" : "") + ")" : b.skip ? "skipped, " + b.skip : "FAILED " + b.error));
+  sec("all at once", R.live); sec("ground station", R.bt); sec("saving", R.save); sec("errors", R.errors); return L.join("\n");
+}
+function show() {
+  $("out").value = text(); const ul = $("list"); ul.textContent = "";
+  const add = (name, val, cls, small) => { const li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span"); b.textContent = name; s.textContent = val; s.className = cls; li.append(b, s); if (small) { const m = document.createElement("small"); m.textContent = small; li.append(m); } ul.append(li); };
+  const yn = (name, ok, small) => add(name, ok ? "yes" : "no", ok ? "ok" : "no", small), F = R.features, C = R.camera;
+  if (F) { yn("Bluetooth", F.bluetooth); }
+  if (C) { const m = C.modes[C.modes.length - 1]; m && !C.error ? add("Camera", m.fps + " pictures/s", m.fps > 25 ? "ok" : "mid", m.got + ", " + m.which) : add("Camera", "no", "no", C.error); }
+  if (R.motion) yn("Tilt and motion sensors", R.motion.orientationPerSec > 0 && R.motion.motionPerSec > 0, R.motion.orientationPerSec + " / " + R.motion.motionPerSec + " readings a second");
+  if (R.record) yn("Video recording", !!R.record.got, R.record.error || R.record.got);
+  if (F) { yn("Newest graphics access (WebGPU)", F.webgpu); yn("Graphics access (WebGL2)", F.gl && F.gl.webgl2); yn("Background workers", F.worker && !(F.inWorker || {}).error); }
+  if (R.storage) { yn("Works offline (service worker)", R.storage.serviceWorker === true); yn("Keeps the screen on", R.storage.wakeLock === true); }
+  if (R.birdseye) add("Lane-line picture work", R.birdseye.ms ? R.birdseye.ms + " ms" : "failed", R.birdseye.ms ? (R.birdseye.ms < 12 ? "ok" : "mid") : "no", R.birdseye.error);
+  if (R.files === false) add("Speed-test files", "missing", "no", "Upload the probe folder next to probe.html, wait a minute, then tap Clear and start over.");
+  for (const [k, m] of Object.entries(MODELS)) { const g = Object.entries(R.bench).filter(([n, b]) => n.endsWith(":" + k) && b.ms).sort((a, b) => a[1].ms - b[1].ms); if (g.length) add(m.name + " (" + m.use + ")", g[0][1].ms + " ms", g[0][1].ms < 50 ? "ok" : g[0][1].ms < 120 ? "mid" : "no", g.map(([n, b]) => RTS[n.split(":")[0]] + " " + b.ms + " ms").join("; ")); }
+  if (R.live && R.live.screenFps) add("All at once", R.live.screenFps + " frames/s", R.live.screenFps >= 30 ? "ok" : "mid", "looks for cars " + R.live.detectPerSec + " times a second");
+  if (R.bt && R.bt.version) add("Flight computer", R.bt.version, "ok", R.bt.quiet.rowsPerSec + " rows/s" + (R.bt.withCamera ? ", " + R.bt.withCamera.rowsPerSec + " with the camera running" : ""));
+  if (!ul.children.length) add("Nothing yet", "", "");
+}
+$("copy").addEventListener("click", async () => {
+  const t = $("out"); let ok = false; try { await navigator.clipboard.writeText(t.value); ok = true; } catch (e) { t.focus(); t.select(); t.setSelectionRange(0, 1e6); try { ok = document.execCommand("copy"); } catch (e2) {} }
+  $("copy").textContent = ok ? "Copied: now paste it into the chat" : "Hold the text below, Select All, Copy"; setTimeout(() => $("copy").textContent = "Copy the results", 5000);
+});
+show();
+</script>
+</body>
+</html>
