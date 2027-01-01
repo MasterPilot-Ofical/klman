@@ -22,12 +22,13 @@ function driveHud(force) {
   else if (navi.route) { const at = new Date(Date.now() + sec * 1000); eta = `${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · ${navDur(sec)} · ${navDist(left)}`; }
   else if (navi.dest) eta = navi.fetching ? "Finding a route..." : navi.err ? "No route: " + navi.err : "Route: waiting...";
   $("dvEta").textContent = eta;
-  const msg = !navi.dest ? (drec.on ? "" : "No destination yet") : driveMsg || (cam.err && cal.view === "chase" && !driveUi.errShown ? cam.err : "");
+  const msg = !navi.dest ? (drec.on || (cal.view === "camera" && cam.on && pz && (pz.speed > 2 || lane.shown)) ? "" : "No destination yet") : driveMsg || (cam.err && cal.view === "chase" && !driveUi.errShown ? cam.err : "");
   $("dvMsg").style.display = msg ? "" : "none";
   $("dvMsgText").textContent = msg;
   $("dvMsgBtn").style.display = !navi.dest ? "" : "none";
   $("dvSrc").textContent = !pz ? "no position" : (pz.src === "fc" ? "flight computer" : "phone GPS") + (pz.stale ? " (old)" : "") +
-    (cal.view === "camera" && cam.on ? (cam.tiltNow() ? " · tilt sensor" : " · fixed tilt") : "");
+    (cal.view === "camera" && cam.on ? (cal.lines ? " · " + lane.text() : cam.tiltNow() ? " · tilt sensor" : " · fixed tilt") : "");
+  if (driveUi.adjust) { $("calStat").textContent = lane.status(); camNote(); }
   $("dvView").textContent = cal.view === "camera" ? "Drawn view" : "Camera";
 }
 function setDriveView(mode) {
@@ -46,28 +47,44 @@ function calUi() {                         // the Adjust panel's sliders
               ["calHeight", "height", v => units === "ft" ? (v / 0.3048).toFixed(1) + " ft" : v.toFixed(2) + " m"], ["calFov", "fov", v => v.toFixed(0) + "°"]];
   for (const [id, key, fmt] of S_) {
     const el = $(id); el.value = cal[key]; $(id + "V").textContent = fmt(cal[key]);
-    el.oninput = () => { cal[key] = Number(el.value); $(id + "V").textContent = fmt(cal[key]); saveCal(); };
+    el.oninput = () => { if (key !== "fov" && key !== "roll") byHand(); cal[key] = Number(el.value); $(id + "V").textContent = fmt(cal[key]); saveCal(); };
   }
+  for (const [id, key] of [["calAuto", "auto"], ["calLines", "lines"], ["calShow", "show"]]) { $(id).checked = cal[key]; $(id).onchange = e => { cal[key] = e.target.checked; if (key === "auto") lane.reset(); saveCal(); calUi(); }; }
   $("calTilt").checked = cal.tilt; $("calTilt").onchange = e => { cal.tilt = e.target.checked; saveCal(); if (cal.tilt) cam.startTilt(); };
   $("calLane").checked = cal.lane; $("calLane").onchange = e => { cal.lane = e.target.checked; saveCal(); };
   $("calSrc").value = pose.want; $("calSrc").onchange = e => { pose.want = e.target.value; store.set("poseSrc", pose.want); pose.src = "none"; pose.lat = NaN; if (pose.want !== "fc") pose.startPhone(); };
+}
+// the sliders or a drag take over from the learning, starting from what it had learned
+function byHand() {
+  if (!cal.auto) return; const c = lane.camera(), t = cam.tiltNow() && cam.slow ? cam.slow.p : 0;
+  if (c) { cal.pitch = Math.max(-25, Math.min(25, (c.pitch - t) * R2D)); cal.yaw = Math.max(-30, Math.min(30, c.yaw * R2D)); cal.height = c.height; }
+  cal.auto = false; saveCal(); $("calAuto").checked = false;
+}
+async function camList() {                 // which camera (a computer, or a phone with more than one to choose from)
+  const l = await cam.cameras(), names = l.filter(d => d.label), row = $("calCamRow"), sel = $("calCam"); row.style.display = names.length > 1 || (!ON_PHONE && names.length) ? "" : "none";
+  sel.innerHTML = ""; for (const [v, t] of [["", ON_PHONE ? "Main camera on the back" : "By itself (Iriun first)"], ...names.map(d => [d.label, d.label])]) { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); }
+  sel.value = cal.device; sel.onchange = e => cam.use(e.target.value);
+}
+function camNote() {
+  const v = $("camVideo"), n = $("calCamNote"), on = cam.on && !ON_PHONE; n.style.display = on ? "" : "none";
+  if (on) n.textContent = `${cam.name}: ${v.videoWidth} x ${v.videoHeight}${fin(cam.fps) ? `, ${cam.fps.toFixed(0)} pictures/s` : ""}.`;
 }
 function initDrive() {
   $("dvRec").addEventListener("click", () => { drec.toggle(); drec.ui(); });
   $("dvView").addEventListener("click", () => setDriveView(cal.view === "camera" ? "chase" : "camera"));
   $("dvAdjust").addEventListener("click", () => {
     driveUi.adjust = !driveUi.adjust; $("dvCal").style.display = driveUi.adjust ? "" : "none"; $("dvAdjust").classList.toggle("on", driveUi.adjust);
-    $("view-drive").classList.toggle("adjusting", driveUi.adjust); calUi();
+    $("view-drive").classList.toggle("adjusting", driveUi.adjust); calUi(); if (driveUi.adjust) { camList(); driveHud(true); }
   });
   $("dvFull").addEventListener("click", () => { document.body.classList.toggle("drivefull"); setTimeout(() => driveHud(true), 50); });
   $("dvMsgBtn").addEventListener("click", () => openDest());
   $("dvDest").addEventListener("click", () => openDest());
-  $("calReset").addEventListener("click", () => { Object.assign(cal, { height: 1.2, fov: 66, pitch: 0, roll: 0, yaw: 0 }); saveCal(); calUi(); });
+  $("calReset").addEventListener("click", () => { Object.assign(cal, { height: 1.3, fov: 66, pitch: 0, roll: 0, yaw: 0, auto: true }); lane.reset(true); saveCal(); calUi(); });
   $("calDone").addEventListener("click", () => $("dvAdjust").click());
   // in Adjust: drag the picture to line the path up with the road (up/down: tilt, sideways: heading)
   let drag = null;
   const cv = $("driveCanvas");
-  cv.addEventListener("pointerdown", e => { if (driveUi.adjust && cal.view === "camera") { drag = { x: e.clientX, y: e.clientY, p: cal.pitch, yw: cal.yaw }; cv.setPointerCapture(e.pointerId); } });
+  cv.addEventListener("pointerdown", e => { if (driveUi.adjust && cal.view === "camera") { byHand(); drag = { x: e.clientX, y: e.clientY, p: cal.pitch, yw: cal.yaw }; cv.setPointerCapture(e.pointerId); } });
   cv.addEventListener("pointermove", e => {
     if (!drag) return;
     const f = cv.clientWidth / 2 / Math.tan(cal.fov / 2 * D2R);

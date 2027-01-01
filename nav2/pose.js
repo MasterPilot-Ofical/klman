@@ -1,7 +1,7 @@
 "use strict";
 // ---------------------------------------------------------------- where the car is and points
 const pose = {
-  src: "none", lat: NaN, lon: NaN, h: NaN, speed: 0, yawRate: 0, ve: 0, vn: 0, acc: NaN,
+  src: "none", lat: NaN, lon: NaN, h: NaN, speed: 0, yawRate: 0, along: 0, ve: 0, vn: 0, acc: NaN,
   wall: 0, tData: NaN, rate: 1, rateAt: null, prevCourse: NaN, wrongFor: 0,
   phone: { id: null, last: null, err: "" }, fixes: [],
   want: store.get("poseSrc", "auto"),      // auto / fc (flight computer) / phone
@@ -29,6 +29,7 @@ const pose = {
     const q = ["qw", "qx", "qy", "qz"].map(k => v(r, k)), g = ["gx", "gy", "gz"].map(k => v(r, k) * D2R);
     if (q.every(fin) && g.every(fin) && Math.hypot(...q) > 0.5) { const R = quatMatrix(...q); wUp = R[2][0] * g[0] + R[2][1] * g[1] + R[2][2] * g[2]; }
     this.update("fc", lat, lon, ve, vn, fin(wUp) ? -wUp : NaN, t, v(r, "sig_h"));
+    if (fin(wUp) && !(typeof replay !== "undefined" && replay.on)) cam.check(this.wall, -wUp);
   },
   // the phone's own GPS (used when there's no flight computer, or picked)
   startPhone() {
@@ -50,6 +51,8 @@ const pose = {
     else if (wall - this.rateAt[0] > 500) { this.rate += 0.5 * (Math.min(100, (t - this.rateAt[1]) / ((wall - this.rateAt[0]) / 1000)) - this.rate); this.rateAt = [wall, t]; }
     this.src = src; this.lat = lat; this.lon = lon; this.ve = ve; this.vn = vn; this.acc = acc;
     const sp = Math.hypot(ve, vn), course = Math.atan2(ve, vn);
+    // speeding up or slowing down (m/s2), for the moments between two rows
+    if (fin(dt) && dt > 0 && dt < 1.5) this.along += Math.min(1, dt / 0.5) * (Math.max(-8, Math.min(5, (sp - this.speed) / dt)) - this.along); else this.along = 0;
     this.speed = sp;
     const okDt = fin(dt) && dt > 0 && dt < 1.5;
     // no gyro: the turn rate from how the direction of travel changes
@@ -78,7 +81,10 @@ const pose = {
     if (age > 30) return null;
     const a = typeof replay !== "undefined" && replay.on && !replay.playing ? 0 : Math.min(1.0, age * (this.rate || 1));   // (a paused replay: stay put)
     const [M, Nr] = radii(this.lat);
-    return { lat: this.lat + this.vn * a / M * R2D, lon: this.lon + this.ve * a / (Nr * Math.cos(this.lat * D2R)) * R2D,
-             h: fin(this.h) ? this.h + this.yawRate * a : NaN, speed: this.speed, yawRate: this.yawRate, acc: this.acc, src: this.src, stale: age > 3 };
+    // the phone's own turn sensor since then, if it has shown it agrees (live only); else the last turn rate
+    const live = this.src === "fc" && cam.turnOk() && !(typeof replay !== "undefined" && replay.on), tw = live ? cam.turned(this.wall, this.wall + a * 1000) : NaN, yr = live ? cam.turnAt(performance.now()) : NaN;
+    const g = this.speed > 1 ? a + Math.max(-this.speed / 2, 0.5 * this.along * a * a) / this.speed : a;      // (slowing down or speeding up meanwhile)
+    return { lat: this.lat + this.vn * g / M * R2D, lon: this.lon + this.ve * g / (Nr * Math.cos(this.lat * D2R)) * R2D,
+             h: fin(this.h) ? this.h + (fin(tw) ? tw : this.yawRate * a) : NaN, speed: Math.max(0, this.speed + this.along * a), yawRate: fin(yr) ? yr : this.yawRate, acc: this.acc, src: this.src, stale: age > 3 };
   },
 };

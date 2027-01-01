@@ -57,8 +57,8 @@ function ribbon(line, w, shift) {
     let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
     const nx = dy, ny = -dx;                               // to the right
     const o = shift ? shift(line[i][2]) : 0;
-    L.push([line[i][0] + nx * (o - w / 2), line[i][1] + ny * (o - w / 2), 0, line[i][2]]);
-    Rr.push([line[i][0] + nx * (o + w / 2), line[i][1] + ny * (o + w / 2), 0, line[i][2]]);
+    L.push([line[i][0] + nx * (o - w / 2), line[i][1] + ny * (o - w / 2), 0, line[i][2], line[i][3]]);
+    Rr.push([line[i][0] + nx * (o + w / 2), line[i][1] + ny * (o + w / 2), 0, line[i][2], line[i][3]]);
   }
   return [L, Rr];
 }
@@ -67,7 +67,7 @@ function drawRibbon(p, cm, L, Rr, maxD, rgb, alpha0, zUp) {
     const z = q => [q[0], q[1], zUp];
     const P = projPoly(cm, [z(L[i]), z(Rr[i]), z(Rr[i + 1]), z(L[i + 1])]);
     if (!P) continue;
-    const a = alpha0 * Math.pow(Math.max(0, 1 - L[i][3] / maxD), 0.8);
+    const a = alpha0 * Math.pow(Math.max(0, 1 - L[i][3] / maxD), 0.8) * (L[i][4] === undefined ? 1 : L[i][4]);   // (the last: how sure)
     if (a < 0.01) continue;
     fillPoly(p, P, `rgba(${rgb},${a.toFixed(3)})`);
   }
@@ -110,7 +110,7 @@ function drawCar(p, cm, h) {               // a simple white car, seen from behi
   }
 }
 
-let driveMsg = "";
+let driveMsg = "", camAng = { yaw: 0, sc: 1 };
 function drawDrive(c) {
   const [p, W, H] = fitCanvas(c), pz = pose.now(), vid = $("camVideo");
   p.clearRect(0, 0, W, H);
@@ -119,10 +119,15 @@ function drawDrive(c) {
   let cm;
   const yaw = pz && fin(pz.h) ? pz.h : 0;
   if (camMode) {
-    const vw = vid.videoWidth, vh = vid.videoHeight, sc = Math.max(W / vw, H / vh);
+    const vw = vid.videoWidth, vh = vid.videoHeight, fill = Math.max(W / vw, H / vh), fit = Math.min(W / vw, H / vh), sc = fill / fit > 1.9 ? fit : fill;     // (an upright picture on a wide screen: show all of it)
+    vid.style.objectFit = sc === fit && fit !== fill ? "contain" : "cover";
     const f = (Math.max(vw, vh) / 2) / Math.tan(cal.fov / 2 * D2R) * sc;
-    const tilt = cam.tiltNow();
-    cm = makeCamera([0, 0, cal.height], yaw + cal.yaw * D2R, (tilt ? cam.pitch : 0) + cal.pitch * D2R, (tilt ? cam.roll : 0) + cal.roll * D2R, f, W / 2, H / 2);
+    const tilt = cam.tiltNow(), k = lane.camera();
+    camAng = { yaw: cal.yaw * D2R, sc };
+    if (k) {                               // as learned from the road itself; the tilt sensor adds the bumps when there are no lines to go by
+      const bump = tilt && cam.slow ? Math.max(-0.05, Math.min(0.05, cam.pitch - cam.slow.p2)) : 0; lane.dp = (lane.dp || 0) + 0.3 * ((k.on ? k.x[4] : 0) - (lane.dp || 0));
+      camAng.yaw = k.yaw; cm = makeCamera([0, 0, k.height], yaw + k.yaw, k.pitch - lane.dp + bump * (1 - lane.use), (tilt && cam.slow ? cam.slow.r : 0) + cal.roll * D2R, f, W / 2, H / 2);
+    } else cm = makeCamera([0, 0, cal.height], yaw + cal.yaw * D2R, (tilt ? cam.pitch : 0) + cal.pitch * D2R, (tilt ? cam.roll : 0) + cal.roll * D2R, f, W / 2, H / 2);
   } else {
     // the drawn view: behind and above the car, like a Tesla's screen
     const back = 12, up = 5.2, f = (Math.max(W, H * 1.3) / 2) / Math.tan(34 * D2R);
@@ -146,25 +151,26 @@ function drawDrive(c) {
   if (!pz) driveMsg = pose.phone.err && pose.want === "phone" ? "No position: " + pose.phone.err : "Waiting for a position: connect the flight computer, or allow the phone's location";
   else if (!fin(pz.h)) driveMsg = "Drive a few metres so the app can tell which way the car points";
   if (pz && fin(pz.h)) {
-    const maxD = camMode ? 320 : 260, line = routeAhead(pz, maxD);
+    const maxD = camMode ? 320 : 260, route = routeAhead(pz, maxD), start = navi.offSide, side = cal.lane ? navi.lane : 0;
+    // keep the path in the car's lane: where the camera sees it, else from where the car is, staying at its place on the road
+    let line = lane.path(pz, route, d => side + (start - side) * Math.max(0, 1 - d / 35)); const along = route ? navi.along : lane.gone(pz);
     const zRoad = camMode ? 0 : 0.02;
     if (line && line.length > 1) {
-      // keep the path in the car's lane: start from where the car is, and stay at its place on the road
-      const lane = cal.lane ? navi.lane : 0, start = navi.offSide;
-      const shift = d => lane + (start - lane) * Math.max(0, 1 - d / 35);
-      const [L, Rr] = ribbon(line, 2.6, shift);
+      if (camMode) line = line.flatMap((q, i) => { const b = line[i + 1]; return b && q[2] < 14 ? [0, 0.25, 0.5, 0.75].map(t => q.map((x, k) => x + t * (b[k] - x))) : [q]; });     // (finer close by, where a step is big in the picture)
+      if (camMode) for (const q of line) q[3] *= Math.max(0, Math.min(1, (q[2] - 3) / 4));      // (not over the dashboard)
+      const [L, Rr] = ribbon(line, 2.6, null);
       drawRibbon(p, cm, L, Rr, maxD, "62,126,255", camMode ? 0.42 : 0.7, zRoad);
-      const [Li, Ri] = ribbon(line, 0.9, shift);
+      const [Li, Ri] = ribbon(line, 0.9, null);
       drawRibbon(p, cm, Li, Ri, maxD * 0.8, "150,190,255", camMode ? 0.35 : 0.5, zRoad + 0.005);
       // chevrons fixed to the road every 10 m, pointing the way to go
       p.lineWidth = 2;
       for (let i = 1; i + 1 < line.length; i++) {
-        const sAbs = navi.along + line[i][2];
-        if (Math.floor(sAbs / 10) === Math.floor((navi.along + line[i - 1][2]) / 10) || line[i][2] > maxD * 0.7) continue;
+        const sAbs = along + line[i][2];
+        if (Math.floor(sAbs / 10) === Math.floor((along + line[i - 1][2]) / 10) || line[i][2] > maxD * 0.7) continue;
         const a = line[i - 1], b = line[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-        const o = shift(line[i][2]), cx0 = line[i][0] + uy * o, cy0 = line[i][1] - ux * o;
+        const cx0 = line[i][0], cy0 = line[i][1];
         const tip = [cx0 + ux * 0.8, cy0 + uy * 0.8], l1 = [cx0 - ux * 0.5 - uy * 0.8, cy0 - uy * 0.5 + ux * 0.8], r1 = [cx0 - ux * 0.5 + uy * 0.8, cy0 - uy * 0.5 - ux * 0.8];
-        const al = 0.7 * Math.max(0, 1 - line[i][2] / (maxD * 0.7));
+        const al = 0.7 * Math.max(0, 1 - line[i][2] / (maxD * 0.7)) * (line[i][3] === undefined ? 1 : line[i][3]);
         drawLine3(p, cm, [l1, tip, r1], `rgba(255,255,255,${al.toFixed(2)})`, 2.2, zRoad + 0.01);
       }
       // the destination: a post with a flag
@@ -174,6 +180,7 @@ function drawDrive(c) {
       }
     }
     // where the car is heading right now (its speed and turn rate): two thin lines, a car's width apart
+    if (camMode) lane.debug(p, cm, W, H, camAng.sc, pz);
     if (pz.speed > 1.5 || !line) {
       const pp = predictedPath(pz), [pl, pr] = ribbon(pp, car.width, null);
       const st = camMode ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.55)";
@@ -181,8 +188,8 @@ function drawDrive(c) {
     }
     if (!camMode) drawCar(p, cm, yaw);
     if (camMode && driveUi.adjust) {       // setup aids: the horizon, and marks 10, 20 and 40 m ahead on the ground
-      const hz1 = cm.proj([Math.sin(yaw + cal.yaw * D2R - 0.6) * 1e4, Math.cos(yaw + cal.yaw * D2R - 0.6) * 1e4, 0]);
-      const hz2 = cm.proj([Math.sin(yaw + cal.yaw * D2R + 0.6) * 1e4, Math.cos(yaw + cal.yaw * D2R + 0.6) * 1e4, 0]);
+      const hz1 = cm.proj([Math.sin(yaw + camAng.yaw - 0.6) * 1e4, Math.cos(yaw + camAng.yaw - 0.6) * 1e4, 0]);
+      const hz2 = cm.proj([Math.sin(yaw + camAng.yaw + 0.6) * 1e4, Math.cos(yaw + camAng.yaw + 0.6) * 1e4, 0]);
       p.strokeStyle = "rgba(255,209,102,0.9)"; p.lineWidth = 1.5; p.setLineDash([8, 6]); p.beginPath(); p.moveTo(hz1[0], hz1[1]); p.lineTo(hz2[0], hz2[1]); p.stroke(); p.setLineDash([]);
       const fw = [Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), -Math.sin(yaw)];
       p.fillStyle = "rgba(255,209,102,0.95)"; p.font = "12px -apple-system, sans-serif";

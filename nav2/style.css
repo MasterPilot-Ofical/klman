@@ -110,6 +110,7 @@
   .adjusting #dvTurn, .adjusting #dvBottom, .adjusting #dvMsg { display: none !important; }
   #dvCal .calrow { display: grid; grid-template-columns: 92px 1fr 56px; align-items: center; gap: 6px; margin: 4px 0; }
   #dvCal input[type=range] { width: 100%; }
+  #dvCal select { min-width: 0; width: 100%; }
   #dvCal .v { text-align: right; font-variant-numeric: tabular-nums; }
   #dvCal label.chk { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
   body.drivefull header, body.drivefull nav, body.drivefull #replayBar { display: none !important; }
@@ -130,7 +131,7 @@
   #dvBottom { max-width: calc(100% - 150px); }
   #dvTurn { max-width: calc(100% - 122px); }
   .toast { pointer-events: none; }
-  #dvSrc { bottom: 64px; }
+  #dvSrc { bottom: 108px; max-width: calc(100% - 24px); text-align: right; }
   @media (orientation: landscape) and (max-height: 500px) { #dvSrc { right: 140px; bottom: 12px; } #dvBtns .btn { padding: 6px 10px; } }
   #recPill { background: #8d1f1f; border-color: #d04a4a; color: #fff; }
   #linkText { font-size: 14px; white-space: pre-line; font-variant-numeric: tabular-nums; margin-bottom: 8px; }

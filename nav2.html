@@ -15,8 +15,8 @@
   Each file in nav2/ does one job; they load in the order at the bottom of this page.
   Third-party code: Leaflet 1.9.4 (BSD 2-Clause, see nav2/LICENSES.txt).
 -->
-<link rel="stylesheet" href="nav2/leaflet.css?v=4">
-<link rel="stylesheet" href="nav2/style.css?v=4">
+<link rel="stylesheet" href="nav2/leaflet.css?v=5">
+<link rel="stylesheet" href="nav2/style.css?v=5">
 </head>
 <body>
 <header>
@@ -103,14 +103,20 @@
     <div class="dvcard" id="dvMsg" style="display:none"><div id="dvMsgText"></div><button class="btn primary" id="dvMsgBtn" type="button">Set a destination</button></div>
     <div class="dvcard" id="dvCal" style="display:none">
       <b>Line the blue path up with your lane</b>
-      <div class="note" style="margin:2px 0 6px">Drag the picture (up/down: tilt, sideways: direction), or use the sliders. Do it on a straight road.</div>
+      <label class="chk"><input type="checkbox" id="calAuto"> Learn it by itself while driving (recommended)</label>
+      <div class="note" id="calStat" style="margin:2px 0 6px"></div>
+      <div id="calCamRow" class="calrow" style="grid-template-columns: 92px 1fr; display:none"><span>Camera</span><select id="calCam"></select></div>
+      <div class="note" id="calCamNote" style="display:none"></div>
+      <div class="note" style="margin:2px 0 6px">By hand: drag the picture (up/down: tilt, sideways: direction), or use the sliders, on a straight road. That turns the learning off.</div>
       <div class="calrow"><span>Tilt</span><input type="range" id="calPitch" min="-25" max="25" step="0.1"><span class="v" id="calPitchV"></span></div>
       <div class="calrow"><span>Roll</span><input type="range" id="calRoll" min="-15" max="15" step="0.1"><span class="v" id="calRollV"></span></div>
       <div class="calrow"><span>Direction</span><input type="range" id="calYaw" min="-30" max="30" step="0.1"><span class="v" id="calYawV"></span></div>
       <div class="calrow"><span>Phone height</span><input type="range" id="calHeight" min="0.5" max="2.5" step="0.01"><span class="v" id="calHeightV"></span></div>
       <div class="calrow"><span>Camera width</span><input type="range" id="calFov" min="35" max="110" step="1"><span class="v" id="calFovV"></span></div>
       <label class="chk"><input type="checkbox" id="calTilt"> Use the phone's tilt sensor (bumps, a tilted mount)</label>
+      <label class="chk"><input type="checkbox" id="calLines"> Follow the painted lane lines</label>
       <label class="chk"><input type="checkbox" id="calLane"> Keep the path in the lane the car is in</label>
+      <label class="chk"><input type="checkbox" id="calShow"> Show what the camera finds</label>
       <div class="calrow" style="grid-template-columns: 92px 1fr"><span>Position from</span>
         <select id="calSrc"><option value="auto">Flight computer, else phone GPS</option><option value="fc">Flight computer only</option><option value="phone">Phone GPS only</option></select></div>
       <div class="note">Phone height: from the road to the camera. Camera width: the camera's field of view across the long side of the
@@ -323,34 +329,36 @@
 </div></div>
 <div class="toast" id="toast"></div>
 
-<script src="nav2/leaflet.js?v=4"></script>
-<script src="nav2/fields.js?v=4"></script>
-<script src="nav2/util.js?v=4"></script>
-<script src="nav2/notice.js?v=4"></script>
-<script src="nav2/car.js?v=4"></script>
-<script src="nav2/drf.js?v=4"></script>
-<script src="nav2/mount.js?v=4"></script>
-<script src="nav2/mountcal.js?v=4"></script>
-<script src="nav2/rows.js?v=4"></script>
-<script src="nav2/link.js?v=4"></script>
-<script src="nav2/deadreck.js?v=4"></script>
-<script src="nav2/bluetooth.js?v=4"></script>
-<script src="nav2/demo.js?v=4"></script>
-<script src="nav2/replay.js?v=4"></script>
-<script src="nav2/record.js?v=4"></script>
-<script src="nav2/driverec.js?v=4"></script>
-<script src="nav2/views.js?v=4"></script>
-<script src="nav2/map.js?v=4"></script>
-<script src="nav2/mountui.js?v=4"></script>
-<script src="nav2/panels.js?v=4"></script>
-<script src="nav2/ui.js?v=4"></script>
-<script src="nav2/navi.js?v=4"></script>
-<script src="nav2/pose.js?v=4"></script>
-<script src="nav2/camera.js?v=4"></script>
-<script src="nav2/draw.js?v=4"></script>
-<script src="nav2/drive.js?v=4"></script>
-<script src="nav2/update.js?v=4"></script>
-<script src="nav2/main.js?v=4"></script>
+<script src="nav2/leaflet.js?v=5"></script>
+<script src="nav2/fields.js?v=5"></script>
+<script src="nav2/util.js?v=5"></script>
+<script src="nav2/notice.js?v=5"></script>
+<script src="nav2/car.js?v=5"></script>
+<script src="nav2/drf.js?v=5"></script>
+<script src="nav2/mount.js?v=5"></script>
+<script src="nav2/mountcal.js?v=5"></script>
+<script src="nav2/rows.js?v=5"></script>
+<script src="nav2/link.js?v=5"></script>
+<script src="nav2/deadreck.js?v=5"></script>
+<script src="nav2/bluetooth.js?v=5"></script>
+<script src="nav2/demo.js?v=5"></script>
+<script src="nav2/replay.js?v=5"></script>
+<script src="nav2/record.js?v=5"></script>
+<script src="nav2/driverec.js?v=5"></script>
+<script src="nav2/views.js?v=5"></script>
+<script src="nav2/map.js?v=5"></script>
+<script src="nav2/mountui.js?v=5"></script>
+<script src="nav2/panels.js?v=5"></script>
+<script src="nav2/ui.js?v=5"></script>
+<script src="nav2/navi.js?v=5"></script>
+<script src="nav2/pose.js?v=5"></script>
+<script src="nav2/camera.js?v=5"></script>
+<script src="nav2/roadeye.js?v=5"></script>
+<script src="nav2/lane.js?v=5"></script>
+<script src="nav2/draw.js?v=5"></script>
+<script src="nav2/drive.js?v=5"></script>
+<script src="nav2/update.js?v=5"></script>
+<script src="nav2/main.js?v=5"></script>
 <script>
   if (!window.NAV2_OK) document.body.insertAdjacentHTML("beforeend", '<div id="loadFail"><b>Not everything loaded.</b> Check the signal and reload the page. If it keeps happening, the "nav2" folder next to this page is incomplete.</div>');
 </script>

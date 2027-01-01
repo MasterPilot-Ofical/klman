@@ -1,0 +1,23 @@
+{
+  "name": "rocket-telemetry",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Rocket Telemetry for Windows: the phone page nav2.html as a program",
+  "author": "MasterPilot-Ofical",
+  "main": "main.js",
+  "scripts": { "start": "electron .", "build": "electron-builder --win nsis --x64 --publish never" },
+  "devDependencies": { "electron": "45.8.3", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "io.github.masterpilot-ofical.klman",
+    "productName": "Rocket Telemetry",
+    "files": ["main.js", "preload.js"],
+    "extraResources": [
+      { "from": "../nav2.html", "to": "page/nav2.html" },
+      { "from": "../nav2", "to": "page/nav2" }
+    ],
+    "electronLanguages": ["en-US"],
+    "win": { "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Rocket-Telemetry-Setup.${ext}", "shortcutName": "Rocket Telemetry", "runAfterFinish": true },
+    "directories": { "output": "dist" }
+  }
+}
